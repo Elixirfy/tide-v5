@@ -18,4 +18,10 @@ cat > "$work/session.conf" <<EOF
 EOF
 unset DBUS_SESSION_BUS_ADDRESS DBUS_SESSION_BUS_PID DBUS_STARTER_ADDRESS DBUS_STARTER_BUS_TYPE
 export TIDE_TEST_PRIVATE_BUS_PATH="$work/bus"
-dbus-run-session --config-file="$work/session.conf" -- /usr/bin/python3 "$root/test_independent_notification_dbus.py"
+runner=${DBUS_RUN_SESSION:-dbus-run-session}
+daemon=${DBUS_DAEMON:-dbus-daemon}
+# An extracted, verified RPM may provide these executables outside PATH.
+runner=$(command -v -- "$runner") || { echo "Missing private D-Bus test runner" >&2; exit 127; }
+daemon=$(command -v -- "$daemon") || { echo "Missing private D-Bus test daemon" >&2; exit 127; }
+[ -x "$runner" ] && [ -x "$daemon" ] || exit 127
+"$runner" --dbus-daemon="$daemon" --config-file="$work/session.conf" -- /usr/bin/python3 "$root/test_independent_notification_dbus.py"

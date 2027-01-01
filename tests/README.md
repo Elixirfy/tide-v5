@@ -117,3 +117,41 @@ temporary D-Bus socket and fake Noctalia CLI; it refuses any other bus
 address. Never point this integration test at the user's session.
 
 `python3 tests/test_independent_handoff.py`: synthetic end-to-end manual opt-in, owner conflict/malformed bus fail-closed, environment scrubbing, post-hide owner race and rollback without native configuration writes.
+
+If Fedora uses dbus-broker and lacks `dbus-run-session`, the private
+test runner accepts absolute executable paths via `DBUS_RUN_SESSION`
+and `DBUS_DAEMON`. For Fedora 45 x86_64 the official
+[dbus-daemon RPM](https://dl.fedoraproject.org/pub/fedora/linux/updates/45/Everything/x86_64/Packages/d/dbus-daemon-1.16.6-1.fc45.x86_64.rpm)
+(1.16.6-1.fc45; 189561 bytes) contains both. Before extracting, verify
+the RPM signature on Fedora against its already-trusted Fedora key;
+require successful signature verification, not merely digest checks.
+Do not install the package, keys, services, or run package scripts.
+For this exact download, SHA-256 is
+`5fb3da8588146afcb988507364ee402912e3fa1e66c9907a4a74e822209832a9`.
+Extract only the two regular files into a newly created private temporary
+directory (never extract into /usr):
+
+- `usr/bin/dbus-daemon` (228144 bytes),
+  SHA-256 `fbfc607975706f73f95999cb97c444c13a93e0154d8942fb5a96b8341bbb27db`
+- `usr/bin/dbus-run-session` (19768 bytes),
+  SHA-256 `4b2269a4bcfe9b73bf4b1f8e0f2334b719d6629f3cd0900dfae62ef65f5db660`
+
+For example use `rpm2archive -n` with a temporary tar stream or
+`rpm2cpio`, but only extract those exact members. Check both member
+hashes and `ldd` (no missing shared libraries); these binaries use the
+Fedora-installed libdbus, libc, expat, selinux, audit, cap-ng and systemd
+libraries. Do not install dependencies merely for the test. Run:
+
+```bash
+DBUS_RUN_SESSION="$private_dir/dbus-run-session" \
+DBUS_DAEMON="$private_dir/dbus-daemon" \
+  tests/run-independent-notification-dbus.sh
+```
+
+The runner still unsets inherited session-bus variables, uses its own
+mode-0700 directory and minimal bus config without service activation,
+and the test verifies the actual socket address before opening any
+connection. Remove the private executable directory after the test.
+Official metadata:
+[dbus-daemon Fedora 45](https://packages.fedoraproject.org/pkgs/dbus/dbus-daemon/fedora-45-updates.html).
+This is optional test-only tooling, not a Tide runtime dependency.
