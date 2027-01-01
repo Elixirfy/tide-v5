@@ -641,8 +641,8 @@ Controller `open-page search|wallpaper|theme|control|overview` gọi đúng
 owned PID, typed showMode, idempotent, control lock + identity/session/
 unlocked/ready checks; không start, restart, update hay native fallback.
 Optional render-only hidden KDE desktop entry `scripts/tide-shortcuts`,
-3/3 test. Super+Alt+Space/W/T/C đã kiểm tra live availability read-only,
-không cài keybind. Test KGlobalAccelD 6.8.4/Qt6.12.1 thực trong private
+3/3 test. Super+Alt+Space/W/T/C đã kiểm tra live availability read-only
+trong giai đoạn QA ban đầu. Test KGlobalAccelD 6.8.4/Qt6.12.1 thực trong private
 Fedora bwrap: visible entry 11/11 + NoDisplay=true 8/8 registration,
 four exact synthetic Exec dispatches, cache rebuild idempotent,
 unchanged daemon owner, removal. Standalone harness initial auto-quit
@@ -758,3 +758,41 @@ validation giữ nguyên, không hardcode reserve theo release.
 - Launcher fixture 12/12; actual local Git / synthetic desktop updater 15/15 pass (including default no-op/update, independent no-op preserves receiver PID, changed version stops verified receiver and restarts only with flag, dirty/diverged/default refusal, competing owner, native bar restoration failure, failed fresh independent check and failed startup fallback). No production desktop or GitHub changes during testing.
 
 - Follow-up exact-active predicate shares open-page checks: sentinel/guard/child, session stamp, no pending launch/transfer/rollback, exact config/controller/QS executable, independent owner proof and journal re-read after health. Independent no-op update and start refuse a pending legitimate rollback marker; targeted marker/no-op/fast-forward fixture 2/2 passed.
+
+## Live KDE shortcut registration and cache identity
+
+Separate approved native registration on published Tide `766951b`,
+Fedora 45 / KineticWE 0.2.3, Noctalia-kwe 5.8.0, KGlobalAccelD 6.8.4.
+Read-only running KGlobalAccel preflight: all four proposed chords
+(Super+Alt+Space/W/T/C) available, no existing active assignments.
+The first atomic hidden service entry with the terminal's ordinary
+KDE cache rebuild did **not** register all four in the live daemon;
+rollback deleted only the unchanged entry and readback confirmed no
+remaining action owned by it. No stock shortcut or core daemon changed.
+
+Owner-specific, read-only environment query identified separate
+KineticWE XDG config/cache directories and en_US locale while the
+terminal's ordinary cache/locale differed. The original KWE cache
+timestamp stayed unchanged across the ordinary rebuild. Retried with
+the verified owner-matched cache/locale and the same user-authorized
+entry; all four chords were rechecked free first.
+
+| Live exact registration | Qt code | Action |
+|---|---:|---|
+| Super+Alt+Space | 402653216 | _launch |
+| Super+Alt+W | 402653271 | Wallpaper |
+| Super+Alt+T | 402653268 | Theme |
+| Super+Alt+C | 402653251 | Control |
+
+**4/4** exact rows, each under one generated NoDisplay component
+`local.tide.IslandShortcuts.desktop`, unchanged unique owner/PID/process
+identity. One user-level desktop entry only, no overwrite, no compositor/
+Noctalia restart, no gap/notification setting mutation and no auto-start.
+No actual host keypress was simulated or verified; physical keypress and
+Tide page/keyboard UX remain native acceptance. The earlier isolated
+actual-library synthetic tests (11/11 visible, 8/8 hidden) are separate
+evidence, not physical keypress verification. See
+[safe install/readback/rollback](scripts/SHORTCUTS.md); both install and
+rollback must regenerate the matching running KineticWE service's KDE
+cache and verify the exact owner/readback. Documentation-only update;
+no new desktop changes made by this commit.

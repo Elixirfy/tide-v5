@@ -30,11 +30,70 @@ busctl --user --auto-start=no --timeout=2s call org.freedesktop.DBus /org/freede
 ```
 
 Expected preflight per key: `b true` and `a(ssssssaiai) 0`. The last
-command records the current daemon owner PID.
+command records the current daemon owner PID. Also record its unique
+D-Bus owner name; both must remain unchanged through registration.
 
-Render the entry from the actual checkout and validate it (do not run
-with sudo). The following creates just the user-level desktop file and
-does not overwrite an existing file:
+## Match the running KineticWE service's KDE cache
+
+KGlobalAccelD is hosted by `kinetic-we`. A shell command may inherit
+different XDG paths and locale from that process. Rebuilding the default
+`~/.cache` database is not sufficient when the compositor uses
+`~/.cache/kineticwe`. The entry may then exist on disk but have no live
+shortcut registration.
+
+Read only the relevant environment keys of the verified, same-user owner;
+do not display the full process environment.
+
+```sh
+busctl --user --auto-start=no --timeout=2s call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetNameOwner s org.kde.kglobalaccel
+pid=$(busctl --user --auto-start=no --timeout=2s call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetConnectionUnixProcessID s org.kde.kglobalaccel | awk '$1=="u" && $2~/^[0-9]+$/ {print $2}')
+test -n "$pid"
+python3 - "$pid" <<'PYENV'
+import os, sys
+from pathlib import Path
+proc = Path("/proc") / sys.argv[1]
+if proc.stat().st_uid != os.getuid():
+    raise SystemExit("Unexpected service owner")
+keys = {"HOME", "XDG_DATA_HOME", "XDG_DATA_DIRS", "XDG_CONFIG_HOME",
+        "XDG_CONFIG_DIRS", "XDG_CACHE_HOME", "LANG", "LC_ALL",
+        "LC_MESSAGES", "LANGUAGE"}
+for item in (proc / "environ").read_bytes().split(b"\0"):
+    key, sep, value = item.partition(b"=")
+    if sep and key.decode(errors="replace") in keys:
+        print(key.decode(), value.decode(errors="replace"), sep="=")
+PYENV
+```
+
+Confirm that the entry's data home and data directories match the owner
+(`XDG_DATA_HOME` defaults to `$HOME/.local/share` when unset). Use a cache
+refresh command scoped to the owner's verified paths and locale, both
+for install and rollback. Example for a KineticWE 0.2.3 en_US session
+that has no `LC_ALL`, `LC_MESSAGES` or `LANGUAGE` override:
+
+```sh
+refresh_shortcut_cache() {
+    env -u LC_ALL -u LC_MESSAGES -u LANGUAGE \
+        XDG_CONFIG_HOME="$HOME/.config/kineticwe" \
+        XDG_CACHE_HOME="$HOME/.cache/kineticwe" \
+        LANG=en_US.UTF-8 kbuildsycoca6 --noincremental
+}
+```
+
+Use the actual verified owner values, not the example if they differ;
+match any present locale and XDG overrides as well. Do not export these
+paths globally or modify the compositor's settings. If the owner or
+its environment cannot be verified, use Kinetic Settings' native
+Custom Commands UI instead. Cache regeneration does not require a
+compositor or Noctalia restart.
+
+## Create, register and verify
+
+Render the entry from the actual managed checkout and validate it (do not
+run with sudo). Use the verified cache function from the previous section.
+Confirm again that all four keys are free, the owner is unchanged and no
+same-named service entry exists in any other data directory immediately
+before linking. The following creates just the user-level desktop file
+and cannot overwrite an existing file:
 
 ```sh
 set -eu
@@ -46,15 +105,19 @@ tmp=$(mktemp "$data/tide-shortcuts.XXXXXX.desktop")
 trap 'rm -f -- "$tmp"' EXIT
 ./scripts/tide-shortcuts > "$tmp"
 desktop-file-validate "$tmp"
+# Repeat the read-only conflict and owner checks above before linking.
 ln -T -- "$tmp" "$target"
-kbuildsycoca6 --noincremental
+refresh_shortcut_cache
 ```
 
 Wait for up to a few seconds, and verify each key with the **running**
 service. In JSON output `data[0]` must contain exactly one row:
 action at index 0 matching the table, component at index 2
 `local.tide.IslandShortcuts.desktop`, active keys at index 6
-`[code]`. The daemon owner PID must be unchanged.
+`[code]`. The daemon unique owner and PID must be unchanged. Verify all
+four exact rows; a successful cache command alone is not registration.
+On timeout, conflict or readback mismatch, roll back only the newly
+created entry rather than restarting or replacing the service.
 
 ```sh
 for code in 402653216 402653271 402653268 402653251; do
@@ -69,7 +132,10 @@ rather than opening a native panel or starting Tide.
 ## Revert or failure recovery
 
 Delete only the just-installed entry if its bytes are still exactly
-the generated entry for this checkout, then refresh the KDE cache.
+the generated entry for this checkout, then refresh the same verified
+owner-matched KDE cache. In a new terminal, repeat the owner/XDG/locale
+checks and define `refresh_shortcut_cache` again. If this is an immediate
+failed install, also verify the file identity has not changed since linking.
 Never remove unrelated files, overwrite another binding, modify
 `kglobalshortcutsrc`, restart KWin/Noctalia or enable autostart.
 
@@ -81,14 +147,15 @@ trap 'rm -f -- "$tmp"' EXIT
 ./scripts/tide-shortcuts > "$tmp"
 if [ -f "$target" ] && [ ! -L "$target" ] && cmp -s "$tmp" "$target"; then
     rm -- "$target"
-    kbuildsycoca6 --noincremental
+    refresh_shortcut_cache
 else
     echo "Entry absent or changed; leave it untouched."
 fi
 ```
 
-Recheck the four key registrations. There must be no action owned by
-`local.tide.IslandShortcuts.desktop`; another user's later assignment
+Recheck the four live key registrations with the JSON query above.
+There must be no action owned by `local.tide.IslandShortcuts.desktop`;
+another user's later assignment
 should be left intact. The native Kinetic Settings GUI (`noctalia-kwe msg
 kinetic-settings-open`, Keybinds → Add Custom Command… → Add → assign
 shortcut → Apply) is the fallback; do not use both mechanisms for the same
@@ -107,8 +174,27 @@ synthetic Exec commands and removal. The initial test harness
 auto-quit after the first successful Exec (exit code 0); disabling
 the standalone QApplication last-window and quit-lock auto-quit
 resolved this, and all four dispatches completed with the same
-private daemon. No native desktop binding, global keypress, compositor
-restart, Noctalia write or actual Tide page action was performed.
+private daemon. These isolated tests did not perform a live registration,
+global keypress, compositor restart, Noctalia write or actual Tide page
+action.
+
+Separate approved live Fedora 45 / KineticWE 0.2.3 / Noctalia-kwe 5.8.0
+registration on published Tide `766951b`: all four chords initially
+reported available with no active owners. The first installation using
+the invoking shell's default KDE cache returned no exact live registration;
+only the newly created identical entry was removed and all four own
+actions were confirmed absent. Read-only inspection showed the running
+`kinetic-we` had its own KWE config/cache paths and en_US locale while the
+invoking shell used the default cache and C.UTF-8. No service was restarted.
+
+The authorized retry used the same atomic, no-overwrite hidden entry
+with owner-matched cache/locale for the refresh. Running KGlobalAccel
+readback confirmed **4/4** exact rows (the component/action/key codes in
+the table) with unchanged unique owner/PID/process identity. No stock
+binding was replaced, no Noctalia settings or notification mode were
+changed, and no physical or simulated host keypress was performed.
+Actual user keypress/visual Tide page behavior remains a separate native
+acceptance step. This is not an automatic install on other systems.
 
 References: KDE KGlobalAccelD v6.8.4
 [`globalshortcutsregistry.cpp`](https://github.com/KDE/kglobalacceld/blob/v6.8.4/src/globalshortcutsregistry.cpp)

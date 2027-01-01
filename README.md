@@ -174,7 +174,10 @@ Island legacy. Gỡ các Custom Commands vừa thêm để hoàn tác phím tắ
 Tùy chọn KDE service entry ẩn khỏi app launcher (không autostart):
 [`scripts/tide-shortcuts` và hướng dẫn](scripts/SHORTCUTS.md) chỉ render
 template, có preflight xung đột + readback/rollback. Hai cách không dùng
-đồng thời cho cùng phím. Chưa cài global keybinds vào desktop thật.
+đồng thời cho cùng phím. Khi dùng KDE entry, refresh đúng cache và locale
+của KineticWE đang chạy, không phải cache mặc định của terminal.
+Đăng ký live trên Fedora/KineticWE đã được xác nhận 4/4, giữ nguyên owner;
+phím vật lý/UX vẫn cần nghiệm thu. Không tự cài trên máy khác.
 
 ### Chế độ thông báo độc lập (opt-in, D-Bus cô lập đã kiểm thử; Wayland chưa nghiệm thu)
 
