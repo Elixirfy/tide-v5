@@ -21,6 +21,13 @@ MAX_COMMAND = 4096
 MAX_INPUT = 1_048_576
 MAX_OUTPUT = 262144
 
+
+class NotifyFailure(ValueError):
+    """Fixed aggregate reason; never expose exception labels or request data."""
+    def __init__(self, counter):
+        self.counter = counter
+        super().__init__("Notification request rejected")
+
 XML = """<node><interface name="org.freedesktop.Notifications">
 <method name="GetCapabilities"><arg type="as" direction="out"/></method>
 <method name="Notify"><arg type="s" direction="in"/><arg type="u" direction="in"/>
@@ -91,7 +98,8 @@ class Receiver:
         self.output_since = 0.0
         self.stopping = False
         self.exit_code = 1
-        self.counts = dict(notifyAccepted=0, notifyRejected=0, previewEligible=0, previewEmitted=0)
+        self.counts = dict(notifyAccepted=0, notifyRejected=0, previewEligible=0, previewEmitted=0,
+                           rejectedSize=0, rejectedUnavailable=0, rejectedInvalid=0, rejectedInternal=0)
 
     @property
     def safe(self):
@@ -284,7 +292,7 @@ class Receiver:
     def notify(self, sender, params):
         # Do not unpack image or arbitrary hint variants.
         if params.get_size() > MAX_INPUT:
-            raise ValueError("Payload too large")
+            raise NotifyFailure("rejectedSize")
         get = params.get_child_value
         actions_variant = get(5)
         pairs = []
@@ -324,7 +332,7 @@ class Receiver:
     def method(self, _conn, sender, _path, _iface, method, params, invocation):
         try:
             if not self.owns or self.stopping or not OWNER.fullmatch(sender):
-                raise ValueError("Unavailable")
+                raise NotifyFailure("rejectedUnavailable")
             if method == "GetServerInformation":
                 reply = GLib.Variant("(ssss)", ("Tide Island", "Tide", "1", "1.2"))
             elif method == "GetCapabilities":
@@ -339,13 +347,15 @@ class Receiver:
             else:
                 raise ValueError("Unknown method")
             invocation.return_value(reply)
-        except (ValueError, TypeError, GLib.Error):
+        except (ValueError, TypeError, GLib.Error) as error:
             if method == "Notify":
                 self.bump("notifyRejected")
+                self.bump(error.counter if isinstance(error, NotifyFailure) else "rejectedInvalid")
             invocation.return_dbus_error("org.freedesktop.Notifications.Error.Failed", "Notification request rejected")
         except Exception:
             if method == "Notify":
                 self.bump("notifyRejected")
+                self.bump("rejectedInternal")
             invocation.return_dbus_error("org.freedesktop.Notifications.Error.Failed", "Notification request failed")
 
     def handle_command(self, raw):

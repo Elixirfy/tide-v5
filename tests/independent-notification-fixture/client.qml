@@ -73,10 +73,10 @@ ShellRoot {
             check(!client.safeToShow, "initially private gate closed");
             preview(client.previewEpoch, 1); check(arrivals === 0, "no preview before gate");
             status(true,true,false); check(client.available && client.safeToShow, "verified status opens gate");
-            packet({type:"status",available:true,safeToShow:true,dnd:false,counts:{notifyAccepted:3,notifyRejected:1,previewEligible:2,previewEmitted:2,app:"private ignored"}});
+            packet({type:"status",available:true,safeToShow:true,dnd:false,counts:{notifyAccepted:3,notifyRejected:1,previewEligible:2,previewEmitted:2,rejectedSize:1,rejectedUnavailable:0,rejectedInvalid:0,rejectedInternal:0,app:"private ignored"}});
             check(client.diagnostics.notifyAccepted === 3 && client.diagnostics.previewEmitted === 2
                 && client.diagnostics.app === undefined, "aggregate counters omit arbitrary fields");
-            packet({type:"status",available:true,safeToShow:true,dnd:false,counts:{notifyAccepted:1,notifyRejected:0,previewEligible:1,previewEmitted:1}});
+            packet({type:"status",available:true,safeToShow:true,dnd:false,counts:{notifyAccepted:1,notifyRejected:0,previewEligible:1,previewEmitted:1,rejectedSize:0,rejectedUnavailable:0,rejectedInvalid:0,rejectedInternal:0}});
             check(client.diagnostics.notifyAccepted === 3 && client.safeToShow, "regressing counts ignored without changing gate");
             preview(client.previewEpoch,2); check(arrivals === 1 && lastTitle === "Ngọc Đức", "actual native text emitted");
             client.noteOfferResult(true);

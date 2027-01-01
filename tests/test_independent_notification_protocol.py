@@ -46,7 +46,8 @@ class ProtocolTests(unittest.TestCase):
         self.notify(title="Suppressed")
         self.r.status()
         counts = self.packets[-1]["counts"]
-        self.assertEqual(counts, dict(notifyAccepted=4, notifyRejected=0, previewEligible=1, previewEmitted=1))
+        self.assertEqual(counts, dict(notifyAccepted=4, notifyRejected=0, previewEligible=1, previewEmitted=1,
+                                      rejectedSize=0,rejectedUnavailable=0,rejectedInvalid=0,rejectedInternal=0))
         # Invalid method caller only increments the aggregate rejection, no content.
         errors=[]
         class Invocation:
@@ -54,6 +55,7 @@ class ProtocolTests(unittest.TestCase):
         self.r.method(None,":1.5",None,None,"Notify",None,Invocation())
         self.r.status()
         self.assertEqual(self.packets[-1]["counts"]["notifyRejected"],1)
+        self.assertEqual(self.packets[-1]["counts"]["rejectedUnavailable"],1)
         self.assertTrue(errors)
         self.assertTrue(all(type(v) is int for v in self.packets[-1]["counts"].values()))
         self.assertNotIn("Suppressed",json.dumps(self.packets[-1]))
@@ -77,6 +79,7 @@ class ProtocolTests(unittest.TestCase):
         self.r.method(None,":1.35",None,None,"Notify",portal("firefox",bytes(server.MAX_INPUT)),Invocation())
         self.assertTrue(errors)
         self.assertEqual(self.r.counts["notifyRejected"],1)
+        self.assertEqual(self.r.counts["rejectedSize"],1)
         self.assertEqual(self.r.counts["notifyAccepted"],2)
         self.r.owns=False
 

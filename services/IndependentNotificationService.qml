@@ -17,7 +17,8 @@ Scope {
     property real previewId: 0
     property int previewEpoch: 1
     property int historyEpoch: 0
-    property var receiverCounts: ({notifyAccepted: 0, notifyRejected: 0, previewEligible: 0, previewEmitted: 0})
+    property var receiverCounts: ({notifyAccepted: 0, notifyRejected: 0, previewEligible: 0, previewEmitted: 0,
+        rejectedSize: 0, rejectedUnavailable: 0, rejectedInvalid: 0, rejectedInternal: 0})
     property real qmlReceived: 0
     property real qmlShown: 0
     readonly property var diagnostics: ({
@@ -25,6 +26,8 @@ Scope {
         notifyRejected: receiverCounts.notifyRejected,
         previewEligible: receiverCounts.previewEligible,
         previewEmitted: receiverCounts.previewEmitted,
+        rejectedSize: receiverCounts.rejectedSize, rejectedUnavailable: receiverCounts.rejectedUnavailable,
+        rejectedInvalid: receiverCounts.rejectedInvalid, rejectedInternal: receiverCounts.rejectedInternal,
         qmlReceived: qmlReceived,
         qmlShown: qmlShown
     })
@@ -34,12 +37,17 @@ Scope {
 
     function acceptCounts(value): void {
         // Optional metadata: ignore missing/malformed/regressing counters, never change gates.
-        const keys = ["notifyAccepted", "notifyRejected", "previewEligible", "previewEmitted"];
+        const keys = ["notifyAccepted", "notifyRejected", "previewEligible", "previewEmitted",
+            "rejectedSize", "rejectedUnavailable", "rejectedInvalid", "rejectedInternal"];
         if (!value || !keys.every(k => Number.isSafeInteger(value[k]) && value[k] >= receiverCounts[k])
-            || value.previewEmitted > value.previewEligible || value.previewEligible > value.notifyAccepted) return;
+            || value.previewEmitted > value.previewEligible || value.previewEligible > value.notifyAccepted
+            || Math.min(Number.MAX_SAFE_INTEGER, value.rejectedSize + value.rejectedUnavailable
+                + value.rejectedInvalid + value.rejectedInternal) !== value.notifyRejected) return;
         receiverCounts = {
             notifyAccepted: value.notifyAccepted, notifyRejected: value.notifyRejected,
-            previewEligible: value.previewEligible, previewEmitted: value.previewEmitted
+            previewEligible: value.previewEligible, previewEmitted: value.previewEmitted,
+            rejectedSize: value.rejectedSize, rejectedUnavailable: value.rejectedUnavailable,
+            rejectedInvalid: value.rejectedInvalid, rejectedInternal: value.rejectedInternal
         };
     }
     function noteOfferResult(shown: bool): void {

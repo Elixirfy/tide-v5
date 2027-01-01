@@ -750,3 +750,5 @@ validation giữ nguyên, không hardcode reserve theo release.
 ### Aggregate notification diagnostics (privacy-preserving)
 - Separate counters for accepted/rejected FDO Notify, backend eligible/enqueued preview, QML received/shown. Status-only metadata, no content/IDs/app attribution/timestamps/persistence. Backend suppression = accepted minus eligible, parser/gate drop = enqueued minus QML received after status catches up, modal suppression = QML received minus shown. Counts reset per receiver instance; status snapshots may be ahead/behind a just-arrived packet for at most the regular tick.
 - Protocol 11/11 and cloud synthetic QML client 35/35 passed; existing exactly two history requests unchanged. Cloud AppDir Qt mismatch warning and sandbox IPC limitation as previously recorded; exact Fedora QA still required.
+
+- Follow-up fixed rejection counters (size/unavailable/invalid/internal) preserve input policy and never expose exception strings, sender or payload. Native prior monitor observed three rejected Notify calls, zero accepted and safe display gate. Protocol12/12 and cloud QML35/35 pass, no production changes in this candidate.
