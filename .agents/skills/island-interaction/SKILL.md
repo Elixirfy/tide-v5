@@ -42,9 +42,14 @@ pixel-perfect claims; previews measured from video are only estimates.
   when resting/hover/OSD/banner. Esc/back/focus loss are dismissal routes,
   never an exclusive keyboard grab.
 - Explicit page/pin/active hover/handoff wins over passive transients;
-  OSD wins over queued notification, whose TTL keeps running. Notification
-  cue is generic/app-only, PlainText; click history, dismiss preview not
-  the notification. Expiry restores base and doesn't reopen held hover.
+  OSD wins over the pending current notification, whose TTL keeps running.
+  Notification preview is icon + native summary/body, not a visible app
+  label or guessed sender. PlainText; title one line, body up to two,
+  height 78 px, TextMetrics width 248–560 capped by screen. Do not measure
+  animated/laid-out width (binding loop). Generic cue if content unavailable.
+  Click history, dismiss preview not native notification. Clear content
+  immediately on dismissal/unsafe, expiry restores base without held-hover
+  reopen. No additional window, keyboard capture, actions or URL activation.
 - Handoff: collapse and clear focus, wait morph, open allowlisted Noctalia
   panel. Cancel stale queued request if user intentionally reopens.
 

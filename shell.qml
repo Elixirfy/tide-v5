@@ -51,9 +51,11 @@ ShellRoot {
     NotificationService {
         id: notificationService
         enabled: Config.enableNotificationIsland
-        onArrived: (app, title, summary) => {
-            if (notificationService.safeToShow) IslandState.notify(app, title, summary);
+        onArrived: (app, title, body, desktopEntry, verifiedIcon) => {
+            if (!notificationService.safeToShow || !IslandState.notifyRich(app, title, body, desktopEntry, verifiedIcon))
+                IslandState.dismissNotification();
         }
+        onPreviewClosed: IslandState.dismissNotification()
         onUnsafe: IslandState.dismissNotification()
         onSafeToShowChanged: {
             if (!safeToShow) IslandState.dismissNotification();

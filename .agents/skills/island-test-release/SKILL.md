@@ -59,13 +59,26 @@ bin executables are not production. Appearance tests check argv/readback
 of fake CLI, never actual suspend/reboot/logout/theme/wallpaper. Python
 notification tests use distro Python/GIO when available; helper QML
 test uses synthetic packets. No real notification contents in tests.
+Notification regressions cover active owner/ID, close/replacement,
+lock/DND, malformed/oversized packets, lease expiry, explicit auth
+redaction, Unicode/markup, exact icon validation, no visible app label,
+bounded width, and no content in shell status. Use `tests/run-notifications.sh`,
+`tests/run-state.sh`, `tests/run-shell-adapter.sh .`, and bilingual
+`tests/run-input.sh`; verify independent display TTL and stale lease expiry (no metadata ring). Preview render
+uses synthetic text/icons only.
 
 Cloud AF_UNIX blocked → no actual Wayland PanelWindow, Quickshell socket
 or session D-Bus. Production entry may fail "No PanelWindow backend
 loaded"; shell adapter replaces this window only with FloatingWindow,
 checks typed IPC function bodies/shape/reserve/mask bindings, not real
 IPC delivery or click-through. Software offscreen shader fallback is
-test-only; don't claim rounded shader clipping or physical FPS verified.
+test-only; if native adapter crashes in this ABI-mismatched environment,
+preserve failure logs and use `ISLAND_TEST_SOFTWARE_CLIP=1 tests/run-shell-adapter.sh .`
+for root geometry/status/fixture checks, not actual native GPU clip/input
+proof. When full page traversal still crashes, the narrower
+`ISLAND_TEST_NOTIFICATION_ONLY=1 ISLAND_TEST_SOFTWARE_CLIP=1 tests/run-shell-adapter.sh .`
+checks notification root/status/reserve/handoff only; never label it as
+a full adapter pass. Don't claim rounded shader clipping or physical FPS verified.
 AppImage may warn Qt ABI mismatch (build 6.12.0 vs runtime 6.12.1);
 report native crashes, rerun serially, don't hide failures. Record exact
 tested version/hash/results and limitations in VERIFICATION.md.
@@ -85,7 +98,7 @@ attribution, safety notes and string literals. No naive regex over code.
 
 Build archive from explicit source allowlist: shell.qml, state_test.qml,
 config/components/state/services, scripts/tide-island, AGENTS.md, README.md,
-VERIFICATION.md, test harnesses + small synthetic fixture inputs, and the
+VERIFICATION.md, per-module AGENTS.md, test harnesses + small synthetic fixture inputs, and the
 user-requested project-local `.agents/skills/*/SKILL.md`. No global Codex
 skills, session notes, actual wallpaper, credentials, logs, cache/run/
 .test-* dirs, compiled .pyc, AppImage, Qt/font packages or upstream source
@@ -102,8 +115,9 @@ named artifact. Superseded archive must not be presented as latest.
 2. Check pointer/keyboard focus, Escape, click-through outside pill even
    during morph, reserve invariant with tiled app, empty desktop selection
    from shortcut and pill and correct active marker. Check media/backlight
-   etc with real devices; DND/lock/safety notification gate and real generic
-   arrival; verify Wallhaven Floating and history with Tide still visible.
+   etc with real devices; DND/lock/safety notification gate and a synthetic
+   arrival only after approval; verify Wallhaven Floating and history with
+   Tide still visible. Never read or log private notification contents.
    Do not test irreversible system power actions.
 3. Only after user's acceptance consider switching bar using
    `scripts/tide-island check` and `start`. Verify `status`, crash/fallback

@@ -201,8 +201,10 @@ ShellRoot {
         } },
         { delay: 250, run: function() {
             check(IslandState.mode === "notification", "notification remains through initial TTL");
-            IslandState.notify("Next Test App", "", "");
-            check(IslandState.notificationApp === "Next Test App", "latest arrival replaces ephemeral label");
+            IslandState.notifyRich("Next Test App", "Minh", "Hẹn gặp lúc 12:30 ✨", "org.example.Chat", "");
+            check(IslandState.notificationApp === "Next Test App" && IslandState.notificationTitle === "Minh"
+                && IslandState.notificationBody === "Hẹn gặp lúc 12:30 ✨" && IslandState.notificationDesktopEntry === "org.example.Chat",
+                "latest arrival replaces ephemeral preview");
         } },
         { delay: 180, run: function() {
             IslandState.osd("volume", 0.7, false);
@@ -215,7 +217,8 @@ ShellRoot {
         } },
         { delay: 220, run: function() {
             check(IslandState.mode === "collapsed" && !IslandState.notificationActive
-                && !IslandState.notificationApp,
+                && !IslandState.notificationApp && !IslandState.notificationTitle
+                && !IslandState.notificationBody && !IslandState.notificationDesktopEntry && !IslandState.notificationIconFile,
                 "notification expires, restores base and clears ephemeral content");
             IslandState.show("expanded");
             IslandState.mouseChanged(true);
@@ -248,14 +251,16 @@ ShellRoot {
             check(IslandState.mode === "collapsed" && IslandState.suppressHover,
                 "expired passive banner does not auto-open under held pointer");
             IslandState.mouseChanged(false);
-            IslandState.notify("Test App", "", "");
+            IslandState.notifyRich("Test App", "Fixture summary", "Fixture body", "org.example.Chat", "");
             IslandState.show("controlCenter");
             check(IslandState.mode === "controlCenter" && !IslandState.notificationActive
-                && !IslandState.notificationApp, "explicit user panel cancels notification");
+                && !IslandState.notificationApp && !IslandState.notificationTitle && !IslandState.notificationBody,
+                "explicit user panel cancels notification");
             IslandState.show("collapsed");
-            IslandState.notify("Test App", "", "");
+            IslandState.notify("Test App", "Fixture summary", "Fixture body");
             Config.enableNotificationIsland = false;
-            check(!IslandState.notificationActive && !IslandState.notify("Test App", "", ""),
+            check(!IslandState.notificationActive && !IslandState.notificationTitle && !IslandState.notificationBody
+                && !IslandState.notify("Test App", "", ""),
                 "disabling notifications clears and rejects banners");
             Config.enableNotificationIsland = true;
             finish();

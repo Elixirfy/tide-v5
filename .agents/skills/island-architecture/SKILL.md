@@ -49,6 +49,9 @@ existing item binding, not new fullscreen MouseArea or Region.
 Keep the visual content at target size during morph; the outer clip
 animates and reveals pages. Maintain one ClockLabel, animate its progress,
 position and font, do not create matching clocks with overlapping opacity.
+Notification width uses bounded intrinsic TextMetrics; fixed height and
+reserve. State owns current preview strings only; status exposes booleans
+and geometry, never app/title/body/icon.
 
 ## Typed IPC
 

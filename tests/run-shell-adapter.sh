@@ -27,14 +27,24 @@ set -e
 printf 'DIRECT_ENTRY_EXIT=%s\n' "$entry_status"
 cat "$base/tests/shell-merged-entry.log"
 # Test actual root logic/visual components with a native Qt offscreen adapter.
+# Optional preview-only clip substitution for hosts without shader support.
+if [ "${ISLAND_TEST_SOFTWARE_CLIP:-0}" = 1 ]; then
+    echo "TEST-ONLY SOFTWARE CLIP: native rounded shader clipping not verified"
+    cp "$base/tests/input/SoftwareClippingRectangle.qml" "$work/config/components/"
+    find "$work/config/components" -name '*.qml' ! -name SoftwareClippingRectangle.qml \
+        -exec sed -i 's/\bClippingRectangle[[:space:]]*{/SoftwareClippingRectangle {/g' {} +
+fi
 python3 "$base/tests/shell-adapter.py" "$work/config/shell.qml"
 timeout 20s "$qs" -p "$work/config/shell-adapter-test.qml" --no-color 2>&1 | tee "$base/tests/shell-adapter-test.log"
 grep -E 'SHELL_TEST_RESULT checks=[0-9]+ failures=0' "$base/tests/shell-adapter-test.log"
 if grep -q 'SHELL_FAIL:' "$base/tests/shell-adapter-test.log"; then exit 1; fi
 cp "$work/noctalia-calls.log" "$base/tests/shell-adapter-noctalia.log"
-grep -F 'msg panel-toggle noctalia/wallhaven:browser' "$base/tests/shell-adapter-noctalia.log"
-grep -F 'msg panel-toggle launcher /calc' "$base/tests/shell-adapter-noctalia.log"
-grep -F 'msg settings-open' "$base/tests/shell-adapter-noctalia.log"
+if [ "${ISLAND_TEST_NOTIFICATION_ONLY:-0}" != 1 ]; then
+    grep -F 'msg panel-toggle noctalia/wallhaven:browser' "$base/tests/shell-adapter-noctalia.log"
+    grep -F 'msg panel-toggle launcher /calc' "$base/tests/shell-adapter-noctalia.log"
+    grep -F 'msg settings-open' "$base/tests/shell-adapter-noctalia.log"
+fi
+grep -F 'msg panel-open control-center notifications' "$base/tests/shell-adapter-noctalia.log"
 
 # Opening native pages is read-only. Fail if any test accidentally executes
 # a power, session, theme, wallpaper or capture action.

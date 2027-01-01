@@ -14,7 +14,7 @@ ShellRoot {
     readonly property string outputDir: Quickshell.env("ISLAND_PREVIEW_OUTPUT")
     property int step: 0
     property bool showMedia: false
-    readonly property var shots: ["collapsed", "expanded", "expanded-media", "controlCenter", "controlCenter-no-media", "calendar", "timer", "timer-running", "workspacePicker", "launcher", "calculator", "wallpaper", "theme", "power", "power-confirm", "notification", "osd-volume", "osd-muted", "osd-brightness"]
+    readonly property var shots: ["collapsed", "expanded", "expanded-media", "controlCenter", "controlCenter-no-media", "calendar", "timer", "timer-running", "workspacePicker", "launcher", "calculator", "wallpaper", "theme", "power", "power-confirm", "notification", "notification-short", "notification-long", "notification-media", "notification-ordinary", "notification-body-only", "notification-generic", "osd-volume", "osd-muted", "osd-brightness"]
     property int captureFailures: 0
     property date sampleTime: new Date(2027, 0, 1, 10, 47, 0)
 
@@ -249,7 +249,20 @@ ShellRoot {
         showMedia = shot === "expanded-media" || shot === "controlCenter"
         if (shot === "expanded-media") IslandState.show("expanded")
         else if (shot === "controlCenter-no-media") IslandState.show("controlCenter")
-        else if (shot === "notification") { IslandState.show("collapsed"); IslandState.notify("Demo Mail","","") }
+        else if (shot.startsWith("notification")) {
+            IslandState.show("collapsed");
+            const chat = DesktopEntries.byId("tide-preview-chat")?.icon || "";
+            const files = DesktopEntries.byId("tide-preview-files")?.icon || "";
+            switch (shot) {
+            case "notification": IslandState.notifyRich("Tide Preview Chat","Minh","Mình đã xem bản thiết kế mới rồi nhé! ✨","tide-preview-chat",chat); break;
+            case "notification-short": IslandState.notifyRich("Tide Preview Chat","Minh","Ok!","tide-preview-chat",chat); break;
+            case "notification-long": IslandState.notifyRich("Tide Preview Chat","Linh","Nhớ mang tài liệu vào buổi họp sáng mai nhé. Mình sẽ gửi bản cập nhật sớm để cả nhóm cùng xem và chuẩn bị những phần còn lại. Cảm ơn bạn! 🌿","tide-preview-chat",chat); break;
+            case "notification-media": IslandState.notifyRich("Tide Preview Chat","Minh","Đã gửi một ảnh","tide-preview-chat",chat); break;
+            case "notification-ordinary": IslandState.notifyRich("Dolphin","Backup complete","Your project files are ready.","tide-preview-files",files); break;
+            case "notification-body-only": IslandState.notifyRich("Dolphin","","Build finished.","tide-preview-files",files); break;
+            case "notification-generic": IslandState.notify("Fixture app","",""); break;
+            }
+        }
         else if (shot === "power-confirm") { IslandState.show("power"); powerInput.restart() }
         else if (shot === "calculator" || shot === "launcher") { IslandState.show("launcher"); calculatorInput.restart() }
         else if (shot === "timer-running") { IslandState.show("timer"); countdown.select(60); countdown.start() }

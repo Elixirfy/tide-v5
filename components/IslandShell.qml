@@ -44,7 +44,8 @@ ClippingRectangle {
     property real clockCompactOffset: compactActivity ? 8 : 0
 
     function pageWidth(page: string): real {
-        return Math.min(Math.max(1, parent.width - 16), Theme.widthFor(page));
+        return Math.min(Math.max(1, parent.width - 16),
+            page === "notification" ? notificationView.recommendedWidth : Theme.widthFor(page));
     }
 
     function targetHeight(page: string): real {
@@ -290,13 +291,18 @@ ClippingRectangle {
     }
 
     NotificationView {
+        id: notificationView
         anchors.horizontalCenter: parent.horizontalCenter
         width: shell.pageWidth("notification")
         height: shell.pageHeight("notification")
-        visible: opacity > 0
+        visible: enabled
         enabled: shell.revealedMode === "notification" && shell.mode === "notification"
         opacity: enabled ? 1 : 0
         appName: IslandState.notificationApp
+        title: IslandState.notificationTitle
+        body: IslandState.notificationBody
+        desktopEntry: IslandState.notificationDesktopEntry
+        verifiedIcon: IslandState.notificationIconFile
         onOpenRequested: {
             IslandState.dismissNotification();
             shell.openPanel("notifications");

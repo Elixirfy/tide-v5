@@ -1,4 +1,4 @@
-# Báo cáo kiểm thử Tide Island v5 — motion, guard và tối ưu
+# Báo cáo kiểm thử Tide Island v5 — motion, guard, tối ưu, notification
 
 **Phạm vi:** mã nguồn phát triển và thử trên máy cloud độc lập; chưa cài
 lên Fedora/KineticWE, chưa ẩn Tide/Accordion, chưa bật autostart. Bản này
@@ -6,7 +6,7 @@ thêm picker theme/hình nền điều khiển bằng phím hoặc scroll, previ
 bộ trước khi xác nhận, gradient sương mờ ở mép, đồng bộ nguồn theme
 Noctalia khi panel mở, và kỹ năng coder dùng lại trong project. Các
 kết quả lịch sử bên dưới giữ nguyên bối cảnh từng revision; kết quả
-bản hợp nhất guard + tối ưu mới nhất ở cuối tài liệu.
+bản hợp nhất guard + tối ưu và revision preview thông báo mới ở cuối tài liệu.
 
 ## Motion edition — thay đổi chỉ trong picker
 
@@ -126,7 +126,7 @@ capture: theme key/wheel khoảng 26–31/s, hình nền khoảng 49–60/s;
   Wallpaper preview đọc JSON thật từ công cụ palette local; không
   dữ liệu giả trong production. Test chọn scheme dùng fixture, không
   đổi scheme máy người dùng.
-- NotificationService dùng read-only active snapshot
+- Ở revision cue-only trước preview nội dung, NotificationService dùng read-only active snapshot
   `GetNotifications` phiên bản Noctalia 5.8, kiểm tra lock/DND/filter
   policy rồi mới tạo cue chung, baseline không replay. Có thể không
   thấy toast rất ngắn hoặc replacement cùng ID. Chỉ giữ tên app chung
@@ -298,3 +298,90 @@ pixel/click-through/reserve thật hoặc failover vật lý. Không có cam k�
 autostart, restart core, fallback khi mất Noctalia/both watchdog hoặc
 hành động backend áp dụng sau bounded drain. Dùng rollback thủ công như
 README khi IPC phục hồi. Không chỉnh Fedora; cần nghiệm thu thực tế.
+
+
+## Notification preview revision
+
+Base `b956a5fcac749d70884f78115d3cfa103ff9f51ee15e8a9bfc52ee1291c`.
+Không có daemon/window mới, không thay reserve 52 px, guard, picker
+theme/wallpaper hay hành vi Noctalia. Native icon/summary/body: không
+hiện tên app, không tự đoán người gửi hoặc loại tệp. Icon chỉ qua
+DesktopEntry local/theme hoặc PNG/SVG canonical trong icon roots,
+regular/bounded/không tham chiếu ngoài; bell fallback. Ảnh raw notification
+không đọc hoặc mở. Title 80 codepoint, body 180 codepoint, PlainText
+tối đa hai dòng body; width đo bằng TextMetrics 248–560 px theo màn hình,
+height 78 px. Summary-only hợp lệ.
+
+Read-only active snapshot [Noctalia v5.8 source](https://github.com/noctalia-dev/noctalia/blob/v5.8.0/src/dbus/notification/notification_service.cpp).
+Pin owner trước/sau gate; không history/bus monitor. ID mới nhất sau
+gate an toàn mới lấy summary/body, loại app/category/desktop xác thực và
+ngữ cảnh code xác thực rõ ràng (không lọc số hay codebase thông thường).
+Không chấp nhận payload thiếu/sai type hoặc quá 4096 codepoint nguồn;
+điều này giữ cue chung thay vì đoán nội dung. Chỉ giữ một preview; fingerprint bounded
+để phát hiện cùng-ID đổi nội dung, clear ở snapshot 1s kế tiếp khi đóng;
+lease 3,2s fail-closed nếu worker ngừng phản hồi. UI TTL độc lập, không
+gia hạn bởi heartbeat. Không title/body/ảnh trong IPC status/log/cache; bỏ ring app-name và
+timer metadata cũ vì không có consumer sản xuất.
+Noctalia vẫn sở hữu toast/history; việc nhận notification rất ngắn có
+thể bị bỏ lỡ. Chưa thử notification thật trên Fedora.
+
+Đối chiếu chính xác KineticWE 0.2.3 vendored Noctalia VERSION 5.8.0
+([COPR build 11605715](https://copr.fedorainfracloud.org/coprs/theblackdon/kwee/build/11605715/),
+Source0 SHA-256 `226bb959a76a6ec303854d811e0c2fde1652f59a16dc4b9ef9a9e0afb5a3ad26`).
+Native `notification_service.cpp` ingest lọc FDO body markup trước API;
+`notification_manager.cpp` tự xử lý filter, duplicate, ID update/expiry;
+`notification_toast.cpp` dùng summary/body trực tiếp và phần ảnh/preview
+riêng. Group-by-app thuộc history Control Center, không phân loại toast
+thành tin nhắn/ảnh. API active không xuất imageData/preview, origin,
+sender, iconIsAppIcon hoặc dispatch showToast. Vì vậy chỉ dùng native
+summary/body đã xử lý, không HTML/entity parse lần hai; giữ literal
+angle text/link dưới PlainText, chỉ normalize controls/whitespace để
+vừa pill, auth-context redaction và truncate. Không tự đoán sender,
+attachment, grouping, avatar hay native action. Native filter có thể
+giữ active dù tắt toast nên có custom filter thì fail closed; không
+sao chép hoặc vô hiệu policy của daemon. Icon app an toàn từ local desktop
+entry thay cho raw icon có thể chứa nội dung/URL. Native same-ID update
+không replay trên Island; xóa preview cũ khi snapshot đổi, vì không có
+event/visibility contract công khai. Click history dùng
+`panel-open control-center notifications` (không toggle đóng khi đã mở).
+
+### Kết quả correctness revision cuối
+
+Production manifest 51 file, digest của danh sách SHA-256
+`9038ee8524a0ccb5f88f40447f42ff1462f5747ef15cfd460b55041bac9db696`.
+Chỉ tám file production về notification thay đổi, gồm handoff history;
+guard, picker, palette và backend khác byte-identical với base. Root
+ngoài wiring notification byte-identical; status chỉ flags/geometry,
+không title/body/app/icon. Không benchmark hiệu năng mới.
+
+| Kiểm thử exact source cuối | Kết quả |
+|---|---:|
+| Python worker, active API/gate/close/reconnect/native literal/Unicode/icon/auth | 20/20 |
+| Python QA độc lập bổ sung (worker hash exact) | 14/14 |
+| Native QML private synthetic packets/lease/clear | 16/16 |
+| Display TTL không gia hạn bởi heartbeat, lease stale clear + bỏ ring | PASS (2 arrivals, 1 lease close) |
+| Native state / priority / dismissal | 84/84 |
+| Noctalia/KWin backend qua fixture, cả history panel-open | 19/19 |
+| Native QtTest broad en_US và vi_VN | 145/145 mỗi locale |
+| Native picker en_US và vi_VN | 143/143 mỗi locale |
+| Software-offscreen QML preview (7 notification cases) | 25/25 |
+| Root adapter *chỉ notification*, software clip | 30/30, 82 mẫu geometry/mask, reserve 52 px |
+
+Adapter tập trung chạy actual shell/IPC/state/bridge với test-only
+FloatingWindow + rectangular clip. Kiểm tra 248→560×78, căn giữa,
+status không lộ text/identity, collapse xóa dữ liệu và exact
+`msg panel-open control-center notifications`. Lần đầu test ngắn dùng
+title sentinel dài nên đo 312px hợp lệ; sửa fixture thành title ngắn,
+không sửa production, rerun 30/30.
+
+**Giới hạn toàn bộ shell adapter:** revision trung gian trước semantic
+cleanup đạt 118/118; exact revision cuối ba lượt full native adapter
+và một lượt full software-clip adapter đều exit139 ở các phase khác
+nhau trước test notification, với runtime cảnh báo ABI Qt build6.12.0/
+runtime6.12.1. Giữ log lỗi, chưa xác định chắc nguyên nhân; không
+tuyên bố full adapter cuối đã pass. Direct offscreen PanelWindow
+exit255 vì không có native compositor backend. Root-focused 30/30
+không thay thế full adapter hay Wayland test. Không có thay đổi Fedora,
+không cài hay chạy native Island/Noctalia mới; cần binary Qt khớp và
+nghiệm thu session thật trước kích hoạt. Chỉ synthetic content/icon trong
+tests và screenshot, không log nội dung riêng của người dùng.

@@ -15,8 +15,12 @@ Scope {
     property string osdKind: "volume"
     property real osdValue: 0
     property bool osdMuted: false
-    // Ephemeral app label only, gated by DND/lock/filter checks.
+    // Only the current gated preview; never keep a content queue.
     property string notificationApp: ""
+    property string notificationTitle: ""
+    property string notificationBody: ""
+    property string notificationDesktopEntry: ""
+    property string notificationIconFile: ""
     readonly property bool notificationActive: notificationTimer.running
     readonly property bool panelOpen: ["controlCenter", "calendar", "timer", "workspacePicker", "launcher", "power", "theme", "wallpaper"].includes(baseMode)
     // Keyboard-first pages stay open during browsing; Esc/back/focus loss still dismiss.
@@ -99,13 +103,19 @@ Scope {
     }
 
     function shortDisplay(value: string, limit: int): string {
-        return Array.from(value.replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, " ")
-            .replace(/\s+/g, " ").trim()).slice(0, limit).join("");
+        const text = value.replace(/[\x00-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, " ")
+            .replace(/\s+/g, " ").trim();
+        const chars = Array.from(text);
+        return chars.length <= limit ? text : chars.slice(0, limit - 1).join("").trim() + "…";
     }
 
     function clearNotification(): void {
         notificationTimer.stop();
         notificationApp = "";
+        notificationTitle = "";
+        notificationBody = "";
+        notificationDesktopEntry = "";
+        notificationIconFile = "";
     }
 
     function finishNotification(): void {
@@ -118,14 +128,28 @@ Scope {
 
     function dismissNotification(): void {
         if (notificationTimer.running) finishNotification();
+        else clearNotification();
     }
 
-    function notify(app: string, title: string, summary: string): bool {
+    function notify(app: string, title: string, body: string): bool {
+        return notifyPreview(app, title, body, "");
+    }
+
+    function notifyPreview(app: string, title: string, body: string, desktopEntry: string): bool {
+        return notifyRich(app, title, body, desktopEntry, "");
+    }
+
+    function notifyRich(app: string, title: string, body: string, desktopEntry: string, verifiedIcon: string): bool {
         if (!Config.enableNotificationIsland || panelOpen || pinned || handoffPending
             || (pointerInside && baseMode !== "collapsed"))
             return false;
-        // Discard title/body; render app plus a generic label.
-        notificationApp = shortDisplay(app, 60);
+        notificationApp = shortDisplay(app, 48);
+        notificationTitle = shortDisplay(title, 80);
+        notificationBody = shortDisplay(body, 180);
+        notificationDesktopEntry = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,119}$/.test(desktopEntry)
+            && !desktopEntry.includes("..") ? desktopEntry : "";
+        notificationIconFile = verifiedIcon.startsWith("/") && verifiedIcon.length <= 512
+            && !/[\x00-\x1f\x7f:]/.test(verifiedIcon) && !verifiedIcon.includes("..") ? verifiedIcon : "";
         openTimer.stop();
         closeTimer.stop();
         notificationTimer.restart();

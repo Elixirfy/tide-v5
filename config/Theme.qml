@@ -190,7 +190,7 @@ Scope {
         case "theme": return 600;
         case "wallpaper": return 920;
         case "osd": return 264;
-        case "notification": return 408;
+        case "notification": return 560;
         default: return 88;
         }
     }

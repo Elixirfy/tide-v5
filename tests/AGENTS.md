@@ -1,0 +1,7 @@
+# Tests
+
+See [test-release](../.agents/skills/island-test-release/SKILL.md). Use isolated fixtures/actual
+Quickshell offscreen; never real notification content, real actions or device/session writes.
+For notification changes run run-notifications.sh, run-notification-expiry.sh, run-state.sh,
+run-shell-adapter.sh and run-input.sh for en_US/vi_VN; verify status redaction, title/body clear,
+icon safety and unchanged reserve. Do not confuse offscreen with native Wayland/GPU proof.

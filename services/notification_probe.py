@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
-"""Noctalia v5.8 active-notification indicator; local metadata only.
+"""Read-only Noctalia active preview; no history, notification ownership or actions.
 
-No monitoring/eavesdropping, notification ownership, history reads, actions,
-network or disk writes. The nonstandard read-only GetNotifications method is
-registered by Noctalia itself. Its response necessarily includes content;
-we discard it immediately and never emit title/body/actions/icon/image. Only
-ID and optional short application label survive in memory. All status checks
-fail closed. The initial active snapshot is a baseline, never replayed.
+Only a newly eligible active ID is decoded after the policy gate. The visible
+preview is bounded and sent through the private worker pipe; no content logs
+or history. Subsequent snapshots validate that ID, never replay old content.
 """
+import configparser
+import hashlib
+import os
+from pathlib import Path
+import stat
+import struct
+import xml.etree.ElementTree as ElementTree
 import json
 import re
 import subprocess
 import time
 import tomllib
+import unicodedata
 
 try:
     from gi.repository import Gio, GLib
@@ -26,9 +31,13 @@ BANNER_WINDOW = 11.0
 RETRY_INTERVAL = 5.0
 MAX_RESPONSE = 2_000_000
 BUS = 'org.freedesktop.Notifications'
-BUS_CMD = ['busctl', '--user', '--timeout=1s', '--auto-start=no',
-           '--json=short', 'call', BUS, '/org/freedesktop/Notifications', BUS]
+BUS_CMD = ['busctl', '--user', '--timeout=1s', '--auto-start=no', '--json=short', 'call']
 SECRET_APP = re.compile(r'(?i)(polkit|keyring|secret.service|password|passkey|authenticat|bitwarden|keepass|1password|kwallet|pinentry)')
+SECRET_CONTENT = re.compile(r'(?i)(?<!\w)(?:one[- ]time (?:password|code)|verification code|security code|authentication code|sign[- ]in code|login code|(?:2fa|mfa|otp) code|password reset|mã (?:xác thực|xác minh|bảo mật|đăng nhập|otp)|mật khẩu dùng một lần)(?!\w)')
+DESKTOP_ID = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._+-]{0,119}$')
+UNIQUE_OWNER = re.compile(r'^:[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+$')
+TITLE_LIMIT = 80
+BODY_LIMIT = 180
 
 
 def command(argv):
@@ -43,8 +52,8 @@ def command(argv):
         return None
 
 
-def bus(method):
-    text = command(BUS_CMD + [method])
+def bus(method, owner=BUS):
+    text = command(BUS_CMD + [owner, '/org/freedesktop/Notifications', BUS, method])
     if text is None:
         return None
     try:
@@ -76,98 +85,260 @@ def sanitize_app(value):
     return ' '.join(value.split())[:48]
 
 
+def sanitize_desktop(value):
+    return value if isinstance(value, str) and DESKTOP_ID.fullmatch(value) and '..' not in value else ''
+
+
+def bounded_file(path, root, limit):
+    try:
+        canonical_root = root.resolve(strict=True)
+        canonical = path.resolve(strict=True)
+        canonical.relative_to(canonical_root)
+        fd = os.open(canonical, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        with os.fdopen(fd, 'rb') as stream:
+            Path(f'/proc/self/fd/{stream.fileno()}').resolve(strict=True).relative_to(canonical_root)
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= limit:
+                return None
+            data = stream.read(limit + 1)
+        return (canonical, data) if len(data) <= limit else None
+    except (OSError, ValueError, RuntimeError):
+        return None
+
+
+def valid_icon_bytes(path, data):
+    suffix = path.suffix.lower()
+    if suffix == '.png':
+        if len(data) < 24 or data[:8] != b'\x89PNG\r\n\x1a\n' or data[12:16] != b'IHDR':
+            return False
+        width, height = struct.unpack('>II', data[16:24])
+        return 0 < width <= 1024 and 0 < height <= 1024
+    if suffix != '.svg' or any(marker in data.upper() for marker in (b'<!DOCTYPE', b'<!ENTITY', b'<?XML-STYLESHEET')):
+        return False
+    try:
+        tree = ElementTree.fromstring(data)
+    except (ElementTree.ParseError, ValueError, RecursionError):
+        return False
+    if tree.tag.rsplit('}', 1)[-1] != 'svg':
+        return False
+    for node in tree.iter():
+        if node.tag.rsplit('}', 1)[-1].lower() in ('script', 'foreignobject', 'image'):
+            return False
+        for key, value in node.attrib.items():
+            attr = key.rsplit('}', 1)[-1].lower()
+            if attr.startswith('on') or '@import' in value.lower():
+                return False
+            if attr in ('href', 'src') and not value.startswith('#'):
+                return False
+            if re.search(r'url\s*\(', value, re.I) and not re.fullmatch(r'url\(\s*#[A-Za-z0-9_.-]+\s*\)', value, re.I):
+                return False
+        if node.text and re.search(r'url\s*\(|@import', node.text, re.I):
+            return False
+    return True
+
+
+def installed_icon_file(desktop):
+    """Only one exact installed desktop ID; never consume a notification icon hint."""
+    desktop = sanitize_desktop(desktop)
+    if not desktop:
+        return ''
+    filename = desktop if desktop.endswith('.desktop') else desktop + '.desktop'
+    home = Path.home()
+    data_home = Path(os.environ.get('XDG_DATA_HOME') or home / '.local/share')
+    data_dirs = [Path(value) for value in (os.environ.get('XDG_DATA_DIRS') or '/usr/local/share:/usr/share').split(':') if value]
+    roots = [root for root in [data_home, *data_dirs] if root.is_absolute()]
+    for root in roots:
+        apps = root / 'applications'
+        item = bounded_file(apps / filename, apps, 262144)
+        if item is None:
+            continue
+        try:
+            parser = configparser.ConfigParser(interpolation=None, strict=False)
+            parser.optionxform = str
+            parser.read_string(item[1].decode('utf-8', errors='strict'))
+            icon = parser['Desktop Entry'].get('Icon', '')
+        except (configparser.Error, UnicodeError, KeyError):
+            return ''
+        if not icon.startswith('/') or len(icon) > 512 or any(ord(c) < 32 for c in icon):
+            return ''
+        icon_roots = [home / '.icons']
+        for data in roots:
+            icon_roots.extend((data / 'icons', data / 'pixmaps'))
+        for icon_root in icon_roots:
+            selected = bounded_file(Path(icon), icon_root, 1048576)
+            if selected and len(str(selected[0])) <= 512 and valid_icon_bytes(*selected):
+                return str(selected[0])
+        return ''
+    return ''
+
+
+def normalize_text(value):
+    if not isinstance(value, str) or len(value) > 4096:
+        return None
+    # GetNotifications already supplies native processed text. No second
+    # HTML interpretation or entity decoding; compact plain excerpt only.
+    text = unicodedata.normalize('NFC', value)
+    text = ''.join(' ' if c.isspace() else c
+                   for c in text
+                   if c.isspace() or unicodedata.category(c) not in ('Cc', 'Cf', 'Cs')
+                   or c in ('\u200c', '\u200d'))
+    return ' '.join(text.split())
+
+
+def truncate_text(text, limit):
+    if len(text) <= limit:
+        return text
+    cut = limit - 1
+    while cut > 0 and ((unicodedata.category(text[cut]).startswith('M') or text[cut] in ('\u200c', '\u200d'))
+                       or text[cut - 1] in ('\u200c', '\u200d')):
+        cut -= 1
+    return text[:cut].rstrip() + '…'
+
+
+def sanitize_text(value, limit):
+    text = normalize_text(value)
+    return truncate_text(text, limit) if text is not None else None
+
+
+class ActiveSnapshot:
+    def __init__(self, labels, rows, read_string):
+        self.labels = labels
+        self.rows = rows
+        self.read_string = read_string
+
+    def preview(self, ident, show_app):
+        meta = self.labels.get(ident)
+        if meta is None:
+            return None
+        app, desktop = meta
+        result = {'id': ident, 'app': app if show_app else '', 'desktopEntry': desktop,
+                  'title': '', 'body': ''}
+        if not (app or desktop):
+            return result
+        row = self.rows[ident]
+        raw_title = self.read_string(row, 'summary')
+        raw_body = self.read_string(row, 'body')
+        title = normalize_text(raw_title)
+        body = normalize_text(raw_body)
+        if title is None or body is None:
+            return result
+        if SECRET_CONTENT.search(title) or SECRET_CONTENT.search(body):
+            return result
+        result.update(title=truncate_text(title, TITLE_LIMIT), body=truncate_text(body, BODY_LIMIT))
+        return result
+
+
+def eligible_label(app, category, desktop):
+    if not all(isinstance(value, str) for value in (app, category, desktop)):
+        return None
+    if any(SECRET_APP.search(value) for value in (app, category, desktop)):
+        return None
+    return sanitize_app(app), sanitize_desktop(desktop)
+
+
 def decode_active(payload):
-    """Decode only the ID and app_name variant, never access body or summary."""
     data = extract_data(payload, 'aa{sv}')
-    if not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], list):
+    if not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], list) or len(data[0]) > 1024:
         return None
-    if len(data[0]) > 1024:
-        return None
-    result = {}
+    labels, rows = {}, {}
+    def read(row, key):
+        return extract_data(row.get(key), 's')
     for row in data[0]:
         if not isinstance(row, dict):
             return None
         ident = extract_data(row.get('id'), 'u')
-        if type(ident) is not int or not 0 < ident <= 0xffffffff or ident in result:
+        if type(ident) is not int or not 0 < ident <= 0xffffffff or ident in labels:
             return None
-        app = extract_data(row.get('app_name'), 's')
-        category = extract_data(row.get('category'), 's')
-        # Generic indicators should not surface known authentication/password
-        # manager categories. Never inspect the notification title/body.
-        if isinstance(app, str) and SECRET_APP.search(app):
-            result[ident] = None
-            continue
-        if isinstance(category, str) and SECRET_APP.search(category):
-            result[ident] = None
-            continue
-        result[ident] = sanitize_app(app)
-    return result
+        labels[ident] = eligible_label(read(row, 'app_name'), read(row, 'category'), read(row, 'desktop_entry'))
+        rows[ident] = row
+    return ActiveSnapshot(labels, rows, read)
 
 
 def decode_gio_active(reply):
-    """Read only whitelisted GVariant fields; no whole-payload unpack."""
     if GLib is None or reply.get_type_string() != '(aa{sv})' or reply.get_size() > MAX_RESPONSE:
         return None
     records = reply.get_child_value(0)
     if records.n_children() > 1024:
         return None
-    result = {}
+    labels, rows = {}, {}
     id_type = GLib.VariantType.new('u')
     name_type = GLib.VariantType.new('s')
+    def read(row, key):
+        value = row.lookup_value(key, name_type)
+        return value.get_string() if value is not None else None
     for index in range(records.n_children()):
         row = records.get_child_value(index)
         ident = row.lookup_value('id', id_type)
         if ident is None:
             return None
         ident = ident.get_uint32()
-        if not 0 < ident <= 0xffffffff or ident in result:
+        if not 0 < ident <= 0xffffffff or ident in labels:
             return None
-        app = row.lookup_value('app_name', name_type)
-        app = app.get_string() if app is not None else ''
-        category = row.lookup_value('category', name_type)
-        category = category.get_string() if category is not None else ''
-        if SECRET_APP.search(app) or SECRET_APP.search(category):
-            result[ident] = None
-        else:
-            result[ident] = sanitize_app(app)
-    return result
+        labels[ident] = eligible_label(read(row, 'app_name'), read(row, 'category'), read(row, 'desktop_entry'))
+        rows[ident] = row
+    return ActiveSnapshot(labels, rows, read)
 
 
 class LocalBus:
-    """Use the existing system GIO binding and a persistent session D-Bus
-    connection when available. Only if the import is missing use busctl;
-    never fall back to bypass an access or transport denial.
-    """
+    """Pin the name owner at the existing gate, avoiding replay on replacement."""
     def __init__(self):
         self.connection = None
+        self.owner = None
+        self.connection_epoch = 0
+
+    def connection_ready(self):
+        if self.connection is None or self.connection.is_closed():
+            self.connection = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            self.connection_epoch += 1
+        return self.connection
+
+    def resolve_owner(self):
+        try:
+            if Gio is None:
+                text = command(BUS_CMD + ['org.freedesktop.DBus', '/org/freedesktop/DBus',
+                              'org.freedesktop.DBus', 'GetNameOwner', 's', BUS])
+                values = extract_data(json.loads(text), 's')
+                owner = values[0] if isinstance(values, list) and len(values) == 1 else None
+            else:
+                result = self.connection_ready().call_sync(
+                    'org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
+                    'GetNameOwner', GLib.Variant('(s)', (BUS,)), GLib.VariantType.new('(s)'),
+                    Gio.DBusCallFlags.NO_AUTO_START, 1000, None)
+                owner = result.get_child_value(0).get_string()
+            return owner if isinstance(owner, str) and len(owner) <= 64 and UNIQUE_OWNER.fullmatch(owner) else None
+        except (ValueError, TypeError, AttributeError, OSError, RecursionError):
+            return None
+        except Exception:
+            self.connection = None
+            return None
 
     def gio_call(self, method, signature):
+        if not self.owner or self.connection is None or self.connection.is_closed():
+            return None
         try:
-            if self.connection is None or self.connection.is_closed():
-                self.connection = Gio.bus_get_sync(Gio.BusType.SESSION, None)
             return self.connection.call_sync(
-                BUS, '/org/freedesktop/Notifications', BUS, method, None,
-                GLib.VariantType.new(signature), Gio.DBusCallFlags.NO_AUTO_START,
-                1000, None)
+                self.owner, '/org/freedesktop/Notifications', BUS, method, None,
+                GLib.VariantType.new(signature), Gio.DBusCallFlags.NO_AUTO_START, 1000, None)
         except (GLib.Error, OSError):
             self.connection = None
             return None
 
     def server(self):
-        if Gio is None:
-            return bus('GetServerInformation')
-        result = self.gio_call('GetServerInformation', '(ssss)')
-        if result is None:
+        self.owner = self.resolve_owner()
+        if not self.owner:
             return None
-        return {'type': 'ssss', 'data': list(result.unpack())}
+        if Gio is None:
+            return bus('GetServerInformation', self.owner)
+        result = self.gio_call('GetServerInformation', '(ssss)')
+        return {'type': 'ssss', 'data': list(result.unpack())} if result is not None else None
 
     def active(self):
-        if Gio is None:
-            return decode_active(bus('GetNotifications'))
-        result = self.gio_call('GetNotifications', '(aa{sv})')
-        if result is None:
+        if not self.owner:
             return None
-        return decode_gio_active(result)
+        if Gio is None:
+            return decode_active(bus('GetNotifications', self.owner))
+        result = self.gio_call('GetNotifications', '(aa{sv})')
+        return decode_gio_active(result) if result is not None else None
 
 
 def valid_server(payload):
@@ -217,6 +388,8 @@ class Noctalia:
         server = self.local_bus.server()
         if not valid_server(server):
             return False, False, False
+        owner = self.local_bus.owner
+        epoch = self.local_bus.connection_epoch
         status = call_noctalia('status')
         try:
             if json.loads(status).get('locked') is not False:
@@ -226,12 +399,23 @@ class Noctalia:
         dnd = call_noctalia('notification-dnd-status')
         if dnd != 'off':
             return True, False, False
-        return decode_gate(server, status, dnd, call_noctalia('config-get', 'notification'))
+        result = decode_gate(server, status, dnd, call_noctalia('config-get', 'notification'))
+        if result[1] and (self.local_bus.resolve_owner() != owner or self.local_bus.connection_epoch != epoch):
+            self.local_bus.owner = None
+            return False, False, False
+        return result
+
+    @property
+    def identity(self):
+        return (self.local_bus.connection_epoch, self.local_bus.owner) if self.local_bus.owner else None
 
     def sample(self):
-        # Raw payload dies in this expression; no fields other than ID and
-        # sanitized label/category are accessed, printed, stored or transmitted.
         return self.local_bus.active()
+
+
+def fingerprint(preview):
+    return hashlib.blake2s(json.dumps(preview, ensure_ascii=False,
+        sort_keys=True, separators=(',', ':')).encode('utf-8'), digest_size=16).digest()
 
 
 class Watcher:
@@ -240,17 +424,29 @@ class Watcher:
         self.available = False
         self.safe = False
         self.show_app = False
+        self.identity = None
         self.baseline = None
         self.next_gate = 0.0
+        self.banner_id = None
+        self.banner_fingerprint = None
         self.banner_until = 0.0
+        self.clear_pending = False
         self.retry_interval = RETRY_INTERVAL
+
+    def clear_preview(self):
+        if self.banner_id is not None:
+            self.clear_pending = True
+        self.banner_id = None
+        self.banner_fingerprint = None
+        self.banner_until = 0.0
 
     def clear(self, now, available):
         self.available = available
         self.safe = False
         self.show_app = False
+        self.identity = None
         self.baseline = None
-        self.banner_until = 0.0
+        self.clear_preview()
         self.next_gate = now + self.retry_interval
         self.retry_interval = min(30.0, self.retry_interval * 2)
 
@@ -259,49 +455,65 @@ class Watcher:
         if not (available and safe):
             self.clear(now, available)
             return False
-        if not self.safe:
+        identity = self.backend.identity
+        if not identity:
+            self.clear(now, False)
+            return False
+        if not self.safe or self.identity != identity:
+            self.clear_preview()
             self.baseline = None
-        self.available = True
-        self.safe = True
+        elif self.show_app != show_app:
+            self.clear_preview()
+        self.identity = identity
+        self.available = self.safe = True
         self.show_app = show_app
         self.retry_interval = RETRY_INTERVAL
-        self.next_gate = now + (ACTIVE_GATE_INTERVAL if now < self.banner_until else IDLE_GATE_INTERVAL)
+        self.next_gate = now + (ACTIVE_GATE_INTERVAL if self.banner_id is not None else IDLE_GATE_INTERVAL)
         return True
 
-    def packet(self, arrivals=None):
-        return {'available': self.available, 'safeToShow': self.safe,
-                'arrivals': arrivals or []}
+    def packet(self, preview=None):
+        result = {'available': self.available, 'safeToShow': self.safe,
+                  'arrivals': [preview] if preview else [],
+                  'activePreview': self.banner_id, 'clearPreview': self.clear_pending}
+        self.clear_pending = False
+        return result
 
     def tick(self, now):
-        if now >= self.next_gate:
-            if not self.check_gate(now):
-                return self.packet()
+        if self.banner_id is not None and now >= self.banner_until:
+            self.clear_preview()
+        if now >= self.next_gate and not self.check_gate(now):
+            return self.packet()
         if not self.safe:
             return self.packet()
-        rows = self.backend.sample()
-        if rows is None:
-            # Unsupported API/daemon restart/invalid response. Nothing is shown.
+        snapshot = self.backend.sample()
+        if snapshot is None:
             self.clear(now, False)
             return self.packet()
-        current = set(rows)
+        current = set(snapshot.labels)
         if self.baseline is None:
             self.baseline = current
             return self.packet()
-        additions = [ident for ident in rows if ident not in self.baseline]
+        additions = [ident for ident in snapshot.labels if ident not in self.baseline]
         self.baseline = current
-        eligible = [ident for ident in additions if rows[ident] is not None]
+        eligible = [ident for ident in additions if snapshot.labels[ident] is not None]
+        if self.banner_id is not None:
+            active = snapshot.preview(self.banner_id, self.show_app)
+            if active is None or fingerprint(active) != self.banner_fingerprint:
+                self.clear_preview()
         if not eligible:
             return self.packet()
-        # Reconfirm lock/DND and effective policy immediately before every new
-        # arrival, even if the periodic gate just ran. Gate failure discards
-        # events; recovery establishes a fresh baseline, never a backlog.
-        if not self.check_gate(now):
+        if not self.check_gate(now) or self.baseline is None:
             return self.packet()
+        preview = snapshot.preview(eligible[-1], self.show_app)
+        if preview is None:
+            return self.packet()
+        self.banner_id = preview['id']
+        self.banner_fingerprint = fingerprint(preview)
+        if isinstance(self.backend, Noctalia):
+            preview['verifiedIcon'] = installed_icon_file(preview['desktopEntry'] or sanitize_desktop(preview['app']))
         self.banner_until = now + BANNER_WINDOW
         self.next_gate = min(self.next_gate, now + ACTIVE_GATE_INTERVAL)
-        # Bursts collapse to at most the newest five local indicators; no content.
-        arrivals = [{'app': rows[ident] if self.show_app else ''} for ident in eligible[-5:]]
-        return self.packet(arrivals)
+        return self.packet(preview)
 
 
 def main():
@@ -314,9 +526,10 @@ def main():
         started = time.monotonic()
         packet = watcher.tick(started)
         state = (packet['available'], packet['safeToShow'])
-        if state != last_state or packet['arrivals']:
+        if state != last_state or packet['arrivals'] or packet['clearPreview'] or packet['activePreview'] is not None:
             print(json.dumps(packet, ensure_ascii=False, separators=(',', ':')), flush=True)
             last_state = state
+        del packet
         target = started + INTERVAL if watcher.safe else max(started + INTERVAL, watcher.next_gate)
         time.sleep(max(0.1, target - time.monotonic()))
 

@@ -77,7 +77,7 @@ Scope {
         "wallhaven": ["panel-toggle", "noctalia/wallhaven:browser"],
         "session": ["panel-toggle", "session"],
         "control-center": ["panel-toggle", "control-center"],
-        "notifications": ["panel-toggle", "control-center", "notifications"],
+        "notifications": ["panel-open", "control-center", "notifications"],
         "network": ["panel-open", "control-center", "network"],
         "bluetooth": ["panel-open", "control-center", "bluetooth"],
         "audio": ["panel-open", "control-center", "audio"],

@@ -6,7 +6,7 @@ function bodies, IslandShell, state, theme and actual NoctaliaBridge against
 a harmless process fixture.
 No assertion here proves Wayland input delivery or app workarea behavior.
 """
-import pathlib, re, sys
+import os, pathlib, re, sys
 p = pathlib.Path(sys.argv[1])
 s = p.read_text()
 def replace_once(old, new):
@@ -194,6 +194,27 @@ suffix = '''
             check(result().reservedTop === 0, "reserveSpace false disables workarea inset");
             Config.reserveSpace = true;
             stable("reservation restored");
+            IslandState.show("collapsed");
+            IslandState.mouseChanged(false);
+            check(IslandState.notifyRich("Synthetic app", "SYNTHETIC_STATUS_TITLE", "SYNTHETIC_STATUS_BODY", "org.example.Chat", ""),
+                "synthetic rich preview accepted for status privacy check");
+        } },
+        { delay: Theme.motion + 120, run: function() {
+            const raw = api.status();
+            check(!raw.includes("SYNTHETIC_STATUS_TITLE") && !raw.includes("SYNTHETIC_STATUS_BODY")
+                && !raw.includes("Synthetic app") && !raw.includes("org.example.Chat"), "status never exposes preview content or app identity");
+            check(result().mode === "notification" && result().notificationActive && result().pill.height === 78
+                && result().pill.width >= 248 && result().pill.width <= Theme.widthFor("notification"),
+                "notification width follows content while height stays fixed");
+            stable("notification preview");
+            api.dismiss();
+            check(!IslandState.notificationActive && !IslandState.notificationTitle && !IslandState.notificationBody,
+                "explicit collapse clears preview immediately");
+            check(api.openPanel("notifications"), "notification history opens through explicit handoff");
+        } },
+        { delay: Theme.motion + 180, run: function() {
+            check(bridgeCalls.length === 4 && bridgeCalls[3] === "notifications",
+                "history handoff reaches native panel once");
             check(samples > 30 && unstableSamples === 0,
                 "continuous morph sampled with stable reservation/surface/centering (" + samples + " samples)");
             check(samples > 30 && badMaskSamples === 0,
@@ -243,6 +264,55 @@ suffix = '''
 
     Component.onCompleted: next()
 '''
+if os.environ.get("ISLAND_TEST_NOTIFICATION_ONLY") == "1":
+    start = suffix.index("    property var checks: [")
+    end = suffix.index("\n    function next()", start)
+    suffix = suffix[:start] + '''
+    property var checks: [
+        { delay: 650, run: function() {
+            const value = result();
+            compactZone = Theme.edgeGap + Theme.heightFor("collapsed", false, false) + Config.windowGap;
+            surfaceW = value.surface.width;
+            surfaceH = value.surface.height;
+            check(api.ready() && value.protocol===1 && value.ready, "root health protocol");
+            stable("collapsed");
+            check(value.mode==="collapsed" && !api.showMode("notification"), "transient notification not an IPC base mode");
+            IslandState.mouseChanged(false);
+            check(IslandState.notifyRich("Synthetic app", "SYN_T", "Ok", "org.example.Chat", ""),
+                "synthetic short notification accepted");
+        } },
+        { delay: Theme.motion + 120, run: function() {
+            const value = result();
+            check(value.mode==="notification" && value.notificationActive && value.pill.width===248 && value.pill.height===78,
+                "short content uses minimum horizontal width");
+            stable("short preview");
+            check(!api.status().includes("SYN_T") && !api.status().includes("Synthetic app")
+                && !api.status().includes("org.example.Chat"), "status excludes app title and desktop identity");
+            IslandState.notifyRich("Synthetic app", "SYNTHETIC_STATUS_TITLE",
+                "SYNTHETIC_STATUS_BODY " + "Long natural language excerpt. ".repeat(9), "org.example.Chat", "");
+        } },
+        { delay: Theme.motion + 120, run: function() {
+            const value = result();
+            check(value.mode==="notification" && value.pill.width===560 && value.pill.height===78,
+                "long content clamps width and retains height");
+            stable("long preview");
+            check(!api.status().includes("SYNTHETIC_STATUS_BODY"), "status excludes body");
+            check(api.openPanel("notifications"), "explicit notification history handoff accepted");
+            check(!IslandState.notificationActive && !IslandState.notificationTitle && !IslandState.notificationBody,
+                "handoff clears text immediately");
+        } },
+        { delay: Theme.motion + 180, run: function() {
+            check(bridgeCalls.length===1 && bridgeCalls[0]==="notifications", "native history bridge called once");
+            settled("collapsed");
+            check(samples > 30 && unstableSamples===0, "fixed reserve and centered geometry during notification morph");
+            check(samples > 30 && badMaskSamples===0, "mask bindings track pill geometry");
+            console.log("SHELL_TEST_RESULT checks=" + checkCount + " failures=" + failCount +
+                " reservedTop=" + compactZone + " surface=" + surfaceW + "x" + surfaceH +
+                " sampledFrames=" + samples);
+            Qt.exit(failCount ? 1 : 0);
+        } }
+    ]
+''' + suffix[end:]
 assert s.rstrip().endswith("}")
 s = s.rstrip()[:-1] + suffix + "\n}\n"
 p.with_name("shell-adapter-test.qml").write_text(s)

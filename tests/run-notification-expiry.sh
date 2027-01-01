@@ -7,6 +7,7 @@ trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$work"/{project/services,run,home,config,cache,data,state}
 chmod 700 "$work/run"
 cp "$base/services/NotificationService.qml" "$work/project/services/"
+cp -a "$base/config" "$base/state" "$work/project/"
 cp "$here/notification-expiry-fixture/notification_probe.py" "$work/project/services/"
 cp "$here/notification-expiry-qml.qml" "$work/project/shell.qml"
 export HOME="$work/home" XDG_RUNTIME_DIR="$work/run" XDG_CONFIG_HOME="$work/config" XDG_CACHE_HOME="$work/cache"

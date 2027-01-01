@@ -56,7 +56,7 @@ echo 'NOCTALIA ARGV fixture log:'
 cat "$ISLAND_FIXTURE_LOG"
 test "$(grep -c 'noctalia/wallhaven:browser' "$ISLAND_FIXTURE_LOG")" = 1
 if grep -q clipboard "$ISLAND_FIXTURE_LOG"; then exit 1; fi
-grep -q "$(printf 'msg\tpanel-toggle\tcontrol-center\tnotifications\t')" "$ISLAND_FIXTURE_LOG"
+grep -q "$(printf 'msg\tpanel-open\tcontrol-center\tnotifications\t')" "$ISLAND_FIXTURE_LOG"
 grep -q "$(printf 'msg\tnotification-show\tDynamic Island\t')" "$ISLAND_FIXTURE_LOG"
 grep -q "$(printf 'msg\tsettings-open\t')" "$ISLAND_FIXTURE_LOG"
 grep -q "$(printf 'msg\tpanel-toggle\tlauncher\t/calc\t')" "$ISLAND_FIXTURE_LOG"

@@ -7,7 +7,8 @@ remain the rollback. Check the installed versions before changing a backend.
 
 ## Local skills
 
-Read the relevant project skill, not every document:
+Read the relevant project skill and the module's own AGENTS.md, not
+every document:
 
 - [island-architecture](.agents/skills/island-architecture/SKILL.md): source
   layout, state, services, IPC, adding modes.
@@ -37,6 +38,12 @@ Read the relevant project skill, not every document:
 - Optimize redundant queries, sorting and model writes without sacrificing
   image quality, interaction, prewarm, locale, live palette or safety.
   Measure timing/callbacks and memory separately; no unmeasured RAM/FPS claims.
+- Notification previews are ephemeral and icon-only: no visible app
+  label, no invented sender/attachment, show bounded native summary/body
+  as PlainText only behind verified gates. Keep only current content;
+  no history, logs, status IPC or automatic links/actions. Release
+  preview on native withdrawal/replacement, unsafe/stale lease,
+  expiry, dismissal or explicit page.
 - No separate notification server, polkit agent or Hyprland-specific
   backend. Noctalia remains functional, including the existing Floating
   Wallhaven panel. Do not change or disable Tide/Accordion in development.

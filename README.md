@@ -2,8 +2,9 @@
 
 Dynamic Island kiểu Dynamite cho KineticWE/Noctalia trên Fedora. Một pill
 animate từ đồng hồ sang overview, Control Center, workspace, launcher,
-calculator, lịch, timer, theme, hình nền và menu nguồn. Có cue thông báo
-mới nếu API/gate Noctalia xác minh an toàn.
+calculator, lịch, timer, theme, hình nền và menu nguồn. Preview thông báo
+mới bằng icon ứng dụng, tiêu đề thật và phần nội dung ngắn khi gate
+Noctalia xác minh an toàn.
 
 Giao diện theo locale hệ thống (en_US/vi_VN), màu tự cập nhật từ palette
 Noctalia, vùng reserve cố định 52 px mặc định. Theme/hình nền: di chuyển
@@ -70,8 +71,24 @@ không thể đảm bảo fallback. Khẩn cấp khi native IPC trở lại:
 minh. Trạng thái `barVisible` là xác nhận IPC, không chứng minh pixel render
 hay exclusive zone; cần nghiệm thu trên KineticWE thật.
 
-Notification chỉ là cue chung, không đọc lịch sử hay hiển thị title/body;
-toast Noctalia vẫn có thể hiện song song. Nếu gate lock/DND/filter/API
-không an toàn, cue sẽ không hiện. Tắt riêng bằng
-`enableNotificationIsland: false`. Xem [VERIFICATION.md](VERIFICATION.md)
-về kết quả và giới hạn cloud; coder đọc [AGENTS.md](AGENTS.md).
+Thông báo dùng icon ứng dụng đã cài (không lấy ảnh/icon từ payload),
+summary thật và tối đa hai dòng body. Không thêm nhãn tên app hoặc tự
+đoán người gửi/ảnh đính kèm; dùng đúng text Noctalia cung cấp. Pill cao
+78 px, chiều rộng theo text 248–560 px (giới hạn thêm theo màn hình).
+Cue app-only hoặc icon chuông nếu thiếu dữ liệu/icon; title-only hợp lệ.
+
+Noctalia đã xử lý text trước khi API trả về; Island không phân loại
+lại tin nhắn/ảnh hoặc giải nghĩa HTML lần hai. API không trả imageData,
+preview, sender hay quyết định toast nội bộ, nên chỉ dùng text đã cung
+cấp (kể cả mô tả ảnh thật), không tự tạo mô tả.
+
+Không đọc lịch sử, không lưu hoặc log nội dung. Chỉ preview ID mới còn
+active khi gate lock/DND/filter/API an toàn; giữ nguyên Noctalia và toast
+native. Loại nội dung xác thực rõ ràng. Khi mất gate/lease, đóng hoặc
+thay notification (cùng ID), hết hạn hay dismiss, xóa preview; snapshot
+1 giây có thể bỏ qua thông báo rất ngắn và đóng native được nhận ra
+ở snapshot kế tiếp, không replay. Click mở history Noctalia, không tự
+chạy action/URL. Tắt riêng bằng `enableNotificationIsland: false`.
+
+Xem [VERIFICATION.md](VERIFICATION.md) về kết quả và giới hạn cloud;
+coder đọc [AGENTS.md](AGENTS.md) và hướng dẫn module tương ứng.

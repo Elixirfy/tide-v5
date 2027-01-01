@@ -71,30 +71,46 @@ generator on selecting Wallpaper, show actual effective source after
 readback, do not silently clear favorite or overwrite an external change.
 Local preview fades/cancel restores current live roles without a write.
 
-## Notification cue (not a daemon)
+## Notification preview (not a daemon)
 
-Noctalia v5.8 registers nonstandard read-only
-`org.freedesktop.Notifications.GetNotifications` active snapshot API
-([source](https://github.com/noctalia-dev/noctalia/blob/v5.8.0/src/dbus/notification/notification_service.cpp)).
-No active-arrival signal; don't intercept bus traffic or read encrypted
-history. NotificationService launches system Python helper, persistent
-GIO session connection; busctl fallback only if GIO import absent, not
-to bypass permission failure. Verify Noctalia identity/version, unlocked,
-DND off, daemon enabled, no filter/blacklist/restrictive monitor routing,
-show_app_name policy, then diff IDs (~1s). Baseline on startup/recovery
-means no backlog replay; very short/same-ID replacements may be missed.
-Bound response/rows/labels/recent; inspect only ID/app/category, discard
-title/body/actions/images, filter auth/password apps. Only generic app
-indicator allowed (or empty app when policy). Not in status IPC/logs/disk.
+Noctalia v5.8 implements read-only
+`org.freedesktop.Notifications.GetNotifications` active snapshots
+([source](https://github.com/noctalia-dev/noctalia/blob/v5.8.0/src/dbus/notification/notification_service.cpp),
+[toast policy](https://docs.noctalia.dev/noctalia/v5.8.0/services/notifications/)).
+No public arrival signal; NotificationClosed is directed to the sender.
+Use the single Python/GIO connection and existing ~1s snapshot cadence,
+not bus monitoring/history. Busctl only when GIO import absent, never to
+bypass a transport denial. Pin unique owner and verify it across gate
+queries; restart/change means new baseline, no backlog replay.
 
-Gate immediately per arrival and ~1s during banner safety window;
-slow idle gate/backoff, stop active query while unsafe. Config
-enableNotificationIsland gates worker; available/safeToShow false or
-unsafe clears visible notification. No lock overlay, no DND bypass,
-no personal content logs. Existing Noctalia toast may coexist; don't
-disable it or steal daemon. Expire bounded local app-label metadata only
-when an entry is due; leave the worker/gate cadence unchanged. Cloud tests
-use synthetic snapshots and helper packets, not user notifications.
+Verify identity/version, unlocked, DND off, daemon enabled, empty
+filter/blacklist, unrestricted routing and explicit show_app_name.
+Track IDs alone; access summary/body only for newest eligible fresh ID
+after gate, and revalidate current ID/fingerprint. Close/replacement
+clears on next snapshot; detect stalled worker via content-free lease.
+Use native processed summary/body without a second HTML/entity parser:
+literal unknown angle text and links remain inert PlainText. Bound input,
+compact whitespace, remove controls/bidi, redact explicit auth-code/password
+context and exclude auth app/category/desktop entry. Native manager handles
+filter/duplicate/expiry; category is policy metadata, not a media/sender
+classifier. The API omits imageData, internal preview, origin/sender,
+iconIsAppIcon and effective toast dispatch. History grouping is separate. Title-only and native media description are valid; do not extract
+images or invent sender/attachment. Never expose content in status/logs,
+files, history or telemetry. One current preview only.
+
+Icon: resolve exact installed DesktopEntry or unique exact local app
+name, not notification icon/image/path. Use its local theme token or
+canonical regular bounded PNG/SVG in trusted XDG icon roots, verified
+from exact installed desktop file and matched by QML; no remote refs.
+Otherwise bell. Icon is a hint, not sender authentication.
+show_app_name=false hides accessibility app label. No visible app name.
+
+Gate on arrival + active ~1s, slower idle/backoff. Safe/available false,
+lease expiry, close, explicit panel, collapse, dismiss or TTL clears
+preview. Existing Noctalia toast may coexist; never seize daemon,
+hide native toast, close native notification or invoke its actions
+automatically. Click only opens existing Noctalia notification history with idempotent `panel-open control-center notifications`.
+Cloud tests use synthetic snapshots/packets only; no user notifications.
 
 See [test-release](../island-test-release/SKILL.md) for fixture isolation
 and real KineticWE acceptance gate. Retain short critical safety comments

@@ -345,16 +345,16 @@ ShellRoot {
         case 59:
             assertTrue("Wallhaven from wallpaper page emitted action",lastPanel === "wallhaven");
             IslandState.show("collapsed"); lastPanel="";
-            assertTrue("Fixture app notification accepted",IslandState.notify("Demo Mail","PRIVATE_TITLE_SENTINEL","PRIVATE_BODY_SENTINEL")); break
+            assertTrue("Fixture app notification accepted",IslandState.notifyRich("Demo Mail","Minh","Hẹn gặp lúc 12:30 ✨ <custom> &lt;tag&gt;","org.example.Chat","")); break
         case 60:
-            assertTrue("Notification arrival cue displayed",IslandState.mode === "notification" && hasVisibleText(stage,"Demo Mail"));
-            assertTrue("Notification title/body sentinels are not visible",!hasVisibleText(stage,"PRIVATE_TITLE_SENTINEL") && !hasVisibleText(stage,"PRIVATE_BODY_SENTINEL"));
+            assertTrue("Notification summary/body visible",IslandState.mode === "notification" && hasVisibleText(stage,"Minh") && hasVisibleText(stage,"Hẹn gặp lúc 12:30") && hasVisibleText(stage,"<custom> &lt;tag&gt;"));
+            assertTrue("Application name is not a visible label",!hasVisibleText(stage,"Demo Mail"));
             click("Mở lịch sử thông báo"); break
         case 61:
-            assertTrue("Notification history button emitted Noctalia handoff",lastPanel === "notifications" && !IslandState.notificationActive);
+            assertTrue("Notification history handoff clears all preview text",lastPanel === "notifications" && !IslandState.notificationActive && !IslandState.notificationTitle && !IslandState.notificationBody);
             assertTrue("Second fixture notification accepted",IslandState.notify("Demo Calendar","","")); break
         case 62:
-            assertTrue("Second notification visible",IslandState.mode === "notification" && hasVisibleText(stage,"Demo Calendar"));
+            assertTrue("App-only fallback visible with no app label",IslandState.mode === "notification" && !hasVisibleText(stage,"Demo Calendar") && !IslandState.notificationTitle && !IslandState.notificationBody);
             click("Ẩn thông báo trên Island"); break
         case 63:
             assertTrue("Dismiss clears only Island notification preview",!IslandState.notificationActive && IslandState.mode === "collapsed");

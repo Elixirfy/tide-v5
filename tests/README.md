@@ -25,13 +25,35 @@ From the project root, with Quickshell 0.3.2 available (or set `QS_BIN`):
 
 ```sh
 ISLAND_PREVIEW_QML=optimization-regression.qml tests/input/render-preview.sh . /tmp/island-optimization
-tests/run-notification-expiry.sh
 ```
 
-The first uses synthetic app catalogs including duplicate display names,
-Unicode queries and hidden entries; it checks exact old result identity/order,
-the calculator, calendar rollover, and identical/changed wallpaper models.
-The second takes about 17 seconds and tests bounded local app-label retention
-using a synthetic notification worker. It never contacts a session bus or
-changes the production polling interval. Neither test measures GPU FPS or
-physical desktop memory.
+Uses synthetic app catalogs including duplicate display names, Unicode
+queries and hidden entries; checks exact result identity/order, calculator,
+calendar rollover, and identical/changed wallpaper models.
+
+## Notification preview regression
+
+```sh
+tests/run-notifications.sh
+tests/run-notification-expiry.sh
+tests/run-state.sh
+tests/run-shell-adapter.sh .
+ISLAND_PREVIEW_LOCALE=en_US.UTF-8 tests/run-input.sh
+ISLAND_PREVIEW_LOCALE=vi_VN.UTF-8 tests/run-input.sh
+```
+
+Synthetic live snapshots/pipe packets only: native processed text (literal
+angles/entities), Unicode, auth-specific redaction, malformed inputs,
+owner/connection changes, fresh-only ID and clear/lease/TTL, verified
+local image roots, no app-name label or content in status. The expiry
+test now verifies actual current preview display/lease instead of the
+removed unused metadata ring. Native history handoff is idempotent.
+Render `tests/input/preview.qml` for synthetic short/long/media/ordinary/
+body-only/generic visual cases. No real notification, history or user
+desktop is accessed. If whole-shell adapter crashes in Qt ABI-mismatched
+offscreen runtime, preserve the failure log; focused root notification
+checks use:
+```sh
+ISLAND_TEST_NOTIFICATION_ONLY=1 ISLAND_TEST_SOFTWARE_CLIP=1 tests/run-shell-adapter.sh .
+```
+This is intentionally narrower than the full adapter and not native Wayland proof.

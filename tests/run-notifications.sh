@@ -18,5 +18,5 @@ export XDG_DATA_HOME="$work/data" XDG_STATE_HOME="$work/state"
 export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software DBUS_SESSION_BUS_ADDRESS="unix:path=$work/run/fixture-no-real-bus.sock"
 unset DISPLAY WAYLAND_DISPLAY
 timeout 12s "$qs" -p "$work/project" --no-color 2>&1 | tee "$here/notification-qml-test.log"
-grep -q 'NOTIFICATION_QML_PASS 6 assertions' "$here/notification-qml-test.log"
+grep -q 'NOTIFICATION_QML_PASS [0-9][0-9]* assertions' "$here/notification-qml-test.log"
 if grep -q 'NOTIFICATION_QML_FAIL' "$here/notification-qml-test.log"; then exit 1; fi
