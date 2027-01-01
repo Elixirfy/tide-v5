@@ -20,6 +20,7 @@ FocusScope {
     readonly property bool previewApplied: !!preview && preview.path === current
     readonly property bool canApply: available && !busy && !!preview && !previewApplied
     property bool userNavigated: false
+    property var pathOrder: []
     property real wheelDelta: 0
     readonly property real visualPosition: travel.position
     readonly property int visualDestination: travel.destination
@@ -35,31 +36,43 @@ FocusScope {
         if (entries.some(entry => entry.path === focusedPath)) return;
         focusedPath = entries.find(entry => entry.path === current)?.path || entries[0].path;
     }
+    function reconcile(forceReset: bool): void {
+        const paths = entries.map(entry => entry.path);
+        const reordered = paths.length !== pathOrder.length
+            || paths.some((path, index) => path !== pathOrder[index]);
+        initializeFocus();
+        // A new order invalidates the virtual coordinates. Read the new model
+        // directly; selection's derived binding may still hold the old index.
+        const index = paths.indexOf(focusedPath);
+        pathOrder = paths;
+        if (forceReset || reordered) travel.reset(index);
+        else travel.sync(index);
+    }
     function begin(): void {
         focusedPath = "";
         userNavigated = false;
         wheelDelta = 0;
-        initializeFocus();
-        travel.reset(selection);
+        reconcile(true);
         if (control && typeof control.refreshWallpapers === "function") control.refreshWallpapers();
         Qt.callLater(() => { if (wallpaper.shown) wallpaper.forceActiveFocus(Qt.OtherFocusReason); });
     }
     onShownChanged: { if (shown) begin(); }
-    onEntriesChanged: { if (shown) { initializeFocus(); travel.sync(selection); } }
-    onCurrentChanged: { if (shown && !userNavigated) { initializeFocus(); travel.sync(selection); } }
+    onEntriesChanged: { if (shown) reconcile(false); }
+    onCurrentChanged: { if (shown && !userNavigated) reconcile(false); }
 
     function focusEntry(entry, offset: int): void {
-        if (!entry) return;
+        const index = entry ? entries.findIndex(item => item.path === entry.path) : -1;
+        if (index < 0) return;
         userNavigated = true;
         if (entry.path !== focusedPath) {
             focusedPath = entry.path;
-            travel.goTo(selection, offset);
+            travel.goTo(index, offset);
         }
         forceActiveFocus(Qt.MouseFocusReason);
     }
     function step(delta: int): void {
         if (entries.length < 2) return;
-        const at = selection >= 0 ? selection : 0;
+        const at = Math.max(0, entries.findIndex(entry => entry.path === focusedPath));
         const index = (at + delta + entries.length) % entries.length;
         userNavigated = true;
         focusedPath = entries[index].path;
@@ -67,8 +80,9 @@ FocusScope {
     }
     // Selected thumbnail is preview only; apply a verified entry explicitly.
     function apply(): void {
-        if (canApply)
-            control.applyWallpaper(preview.path);
+        const path = focusedPath;
+        if (available && !busy && path && path !== current && entries.some(entry => entry.path === path))
+            control.applyWallpaper(path);
     }
     function handleWheel(event): void {
         const angle = event.angleDelta.x || event.angleDelta.y;

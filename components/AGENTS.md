@@ -5,7 +5,10 @@ Render under the single IslandShell; no standalone notification window or dynami
 Notification: icon from trusted resolved DesktopEntry, plain native summary/body, no visible
 app label or invented sender. TextMetrics sizes width independently of layout; hide content
 immediately on exit. Preserve picker motion and stable input masks. Keyboard targets use stable UUID/app ID;
-never activate a shifted model index after asynchronous removal/reorder.
+never activate a shifted model index after asynchronous removal/reorder. Wallpaper
+carousel reconciles the fresh ordered paths directly on native refresh, rebases
+when topology changes, and preserves ongoing glide for identical order. Never
+use stale derived selection in a model-change handler or commit a visual index.
 Control Center's Island preview switch binds NotificationPreference only; native DND stays separate.
 Keep the row keyboard/focus accessible, localized and within the existing fixed panel geometry.
 Overview exposes labeled internal Search/Wallpaper/Theme/Timer/Controls (responsive stacked

@@ -139,7 +139,8 @@ cứng, công tắc không được vượt qua.
 
 Workspace giữ UUID và launcher giữ app ID khi danh sách thay đổi; phím
 Escape hủy được ngay khi Island đang morph. Picker wallpaper kiểm tra lại
-nguồn và màn hình trước Apply; theme lấy readback thực, preview lỗi có thể
+nguồn và màn hình trước Apply; khi danh sách sắp xếp lại sau readback, giữ
+ảnh đang chọn ở giữa theo path, không theo index cũ. Theme lấy readback thực, preview lỗi có thể
 thử lại khi mở. Start bị hủy hoặc mất kiểm tra an toàn sẽ rollback, không
 báo active chỉ vì IPC trả exit 0.
 

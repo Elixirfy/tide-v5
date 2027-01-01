@@ -845,3 +845,41 @@ last-action semantics and existing fog/picker UI.
   real image reads; actual application after deployment remains a
   user-session test.
 - Separate proposed portal icon compatibility: one canonical typed raw image-data array may be excluded from the 1 MiB non-image input bound only under hard 8 MiB total bound. No image unpack/decode, no file access or notification policy weakening. Synthetic actual GLib variant test covers ordinary 512x512 RGBA image, unknown/malformed/duplicate hints, oversized non-image/total and excessive hint cardinality. Protocol13/13 pass. Native aggregate on fd9c102 confirmed rejectedSize increment 1→2 during the actual Dot test (other counters zero) and later 2→3; exact oversized hint shape on real messages remains uninspected. Added positive coherent scalar image dimensions/stride/8-bit alpha channel/raw size validation without raw unpack. 512×512 and 1024×1024 valid synthetic cases pass; malformed header, length mismatch and repeated invalid requests reject without Store mutation.
+
+## Wallpaper in-place selection after readback
+
+Base published `fd9c102940d34fcb833a20a315648be556b956bb715204cb63d244efe150bea0`.
+Native readback prepends applied current path to the ordered model; the
+old onEntriesChanged handler called travel.sync(selection) before QML
+derived selection binding caught up. Synthetic actual QtTest reproduced
+focus C/current C/selection 0 while visual destination 2 rendered B in
+the center. Pending E followed by a deliberate browse to C rendered E
+instead; shrinking to three entries could leave the visual cursor outside
+the finite pool. Reopening reset the stale virtual coordinate.
+
+WallpaperView now reads fresh ordered paths, preserves focused path when
+present, and rebases the cursor when order/count changes. If the current
+focus disappears, existing authoritative-current/first-entry selection
+rules still apply. Identical-order metadata refresh leaves glide active;
+wheel/arrow reversal motion and crop/fog unchanged. Apply targets the
+verified focused path, not a visual or derived index; existing native
+transaction, busy gate, mode/theme and readback remain authoritative.
+No backend, native wallpaper configuration or reserve change.
+
+- Exact same actual cloud QtTest fixture: baseline **31/37** (six
+  immediate/settled rebase failures), candidate **37/37**. Apply C
+  centers C immediately; later focus C remains after pending E readback;
+  removed path/source shrink reconciles; duplicate Enter ignored, only
+  intended two accepted fixture writes, stale third request rejected,
+  normal reversal and identical-order glide preserved; theme unchanged.
+- Existing picker/theme/wallpaper keyboard/wheel/gradient/readback fixture
+  **143/143** cloud EN.
+- Independent matching installed Fedora Quickshell/Qt in private bwrap,
+  exact archive SHA256
+  `5ce034cc495fb1ddfaf1902c9230146dfe66b8ee1f860ae2ea1230f1681acc17`,
+  staged tree `196838635280c5288fda405870cc18407a793ecf5ddcaff25aec05a3b7ddfec5`:
+  same regression A/B **31/37 → 37/37**, exact before/after visual
+  center identity and animation assertions. Synthetic paths, no real
+  desktop wallpaper writes or reads. Live resolved selected directory
+  audit confirms five supported direct regular readable images, current
+  inside; no actual image names or content inspected.

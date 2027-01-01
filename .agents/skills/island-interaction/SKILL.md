@@ -32,6 +32,12 @@ pixel-perfect claims; previews measured from video are only estimates.
   of the finite presentation for tiny lists. Derive size, position and
   emphasis from distance to current cursor; keep edge fog stationary.
   Release undisplayed imagery and do not allocate per full list entry.
+  Wallpaper refresh may prepend the newly applied native current image or
+  shrink/reorder the list. Reconcile focus by path and calculate its fresh
+  index from the new model; a stale derived binding can lag the change signal.
+  Rebase the virtual cursor only on changed path order/count (or opening);
+  identical-order metadata refresh must not disrupt ordinary glide. Preserve
+  deliberate later preview while an earlier commit is pending; apply path only.
 - Hover opens collapsed→expanded (optional peek). Leave debounces; if
   narrow explicit destination leaves the click outside, protect through
   Theme.motion+32ms and then entry grace (default 3s); settled entry

@@ -188,3 +188,9 @@ Run `python3 tests/test_wallpaper_scan.py` and
 The synthetic folder has five images; native empty keys, source precedence,
 explicit apply/readback, stale source, current outside the directory, color
 wallpaper and rejected symlink are covered. No real image contents or setters.
+
+Wallpaper in-place readback/reorder regression: `tests/run-wallpaper-reconcile.sh`.
+This native QtTest fixture verifies actual centered card path (not only
+selected model index), immediate current-prepend rebase, rapid reversal,
+repeated Apply, pending readback with later browse, stale/removed path,
+shrinking model, same-order metadata glide, and reopen. All writes mocked.
