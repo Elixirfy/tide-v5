@@ -1,0 +1,54 @@
+#!/bin/sh
+set -eu
+test "${ISLAND_SCHEME_TEST:-}" = 1 && test -n "${ISLAND_SCHEME_DIR:-}" || exit 2
+dir=$ISLAND_SCHEME_DIR
+(printf '%s\t' "$@"; printf '\n') >> "$dir/argv"
+if [ "$1" = simulate ]; then
+    case "$2" in
+      generator) printf '%s\n' "$3" > "$dir/generator";;
+      source) printf '%s %s\n' "$3" "$4" > "$dir/global";;
+      favorite) printf '%s %s\n' "$3" "$4" > "$dir/favorite";;
+      clear-favorite) rm -f "$dir/favorite";;
+      fail-next) touch "$dir/fail-next";;
+      *) exit 7;;
+    esac
+    exit
+fi
+if [ "$1" = theme ]; then
+    test "$3" = --scheme && test "$5" = --both || exit 3
+    # Synthetic wallpaper response, not actual generated colors.
+    printf '%s\n' '{"dark":{"primary":"#9ecbff","secondary":"#c1d0df","tertiary":"#b0d0bd","error":"#ffb0aa","surface":"#17202b"},"light":{"primary":"#414141","secondary":"#505050","tertiary":"#545454","error":"#b3261e","surface":"#f8f8f8"}}'
+    exit
+fi
+test "$1" = msg || exit 4
+case "$2" in
+  color-scheme-get)
+    sleep 0.05
+    cat "$dir/favorite" 2>/dev/null || cat "$dir/global";;
+  config-get)
+    case "$3" in
+      theme.source) printf '"%s"\n' "$(cut -d' ' -f1 "$dir/global")";;
+      theme.builtin) printf "'%s'\n" "$(cut -d' ' -f2- "$dir/global")";;
+      theme.wallpaper_scheme) printf '"%s"\n' "$(cat "$dir/generator")";;
+      theme.pure_black_dark) printf 'false\n';;
+      *) printf 'error: path not found: %s\n' "$3"; exit 1;;
+    esac;;
+  wallpaper-get)
+    if [ "$ISLAND_SCHEME_PHASE" = transitions ]; then printf '%s\n' "$dir/wallpaper.png"
+    else printf 'color:#34465a\n'; fi;;
+  color-scheme-set)
+    sleep 0.15
+    if [ -e "$dir/fail-next" ]; then
+      rm -f "$dir/fail-next"
+      printf 'error: fixture rejected commit\n'
+      exit 1
+    fi
+    case "$3:$4" in
+      builtin:Catppuccin|builtin:Nord|builtin:Ayu) :;;
+      wallpaper:m3-monochrome|wallpaper:vibrant) printf '%s\n' "$4" > "$dir/generator";;
+      *) exit 5;;
+    esac
+    printf '%s %s\n' "$3" "$4" > "$dir/global"
+    printf 'ok\n';;
+  *) exit 6;;
+esac

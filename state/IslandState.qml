@@ -1,0 +1,216 @@
+pragma Singleton
+import QtQuick
+import Quickshell
+import "../config"
+
+Scope {
+    id: state
+    property string baseMode: "collapsed"
+    property bool pointerInside: false
+    property bool pinned: false
+    property bool suppressHover: false
+    property bool handoffPending: false
+    // A narrowing panel can move away from the click; allow entry grace.
+    property bool panelEntryPending: false
+    property string osdKind: "volume"
+    property real osdValue: 0
+    property bool osdMuted: false
+    // Ephemeral app label only, gated by DND/lock/filter checks.
+    property string notificationApp: ""
+    readonly property bool notificationActive: notificationTimer.running
+    readonly property bool panelOpen: ["controlCenter", "calendar", "timer", "workspacePicker", "launcher", "power", "theme", "wallpaper"].includes(baseMode)
+    // Keyboard-first pages stay open during browsing; Esc/back/focus loss still dismiss.
+    readonly property bool keyboardPanel: baseMode === "launcher" || baseMode === "theme" || baseMode === "wallpaper"
+    // Priority: explicit panel > OSD > notification (TTL keeps running).
+    readonly property string mode: panelOpen ? baseMode
+        : osdTimer.running ? "osd"
+        : notificationTimer.running ? "notification" : baseMode
+    readonly property bool hoveringAllowed: !suppressHover && !handoffPending
+
+    function show(mode: string): bool {
+        if (!["collapsed", "peek", "expanded", "controlCenter", "calendar", "timer",
+               "workspacePicker", "launcher", "power", "theme", "wallpaper"].includes(mode))
+            return false;
+        openTimer.stop();
+        closeTimer.stop();
+        osdTimer.stop();
+        clearNotification();
+        finishPanelEntry();
+        // Pin persists across pages until collapse/peek.
+        if (mode === "collapsed" || mode === "peek") pinned = false;
+        baseMode = mode;
+        suppressHover = mode === "collapsed" && pointerInside;
+        if (panelOpen && !keyboardPanel) {
+            panelEntryPending = true;
+            entrySettle.restart();
+        }
+        return true;
+    }
+
+    function finishPanelEntry(): void {
+        entrySettle.stop();
+        entryGrace.stop();
+        panelEntryPending = false;
+    }
+
+    function beginHandoff(): void {
+        handoffPending = true;
+        show("collapsed");
+    }
+
+    function finishHandoff(): void {
+        openTimer.stop();
+        handoffPending = false;
+        // Suppress hover after handoff until the pointer exits.
+        suppressHover = pointerInside;
+    }
+
+    function mouseChanged(inside: bool): void {
+        pointerInside = inside;
+        if (!inside) suppressHover = false;
+        // Transient geometry changes are not pointer-dismiss events.
+        if (osdTimer.running || notificationTimer.running || handoffPending) return;
+        if (inside) {
+            closeTimer.stop();
+            // Only settled destination entry arms normal leave.
+            if (panelEntryPending && !entrySettle.running) finishPanelEntry();
+            if (hoveringAllowed && baseMode === "collapsed") openTimer.restart();
+        } else {
+            openTimer.stop();
+            armClose();
+        }
+    }
+
+    function armClose(): void {
+        if (!pointerInside && !pinned && !osdTimer.running && !notificationTimer.running
+            && !keyboardPanel && !panelEntryPending && baseMode !== "collapsed")
+            closeTimer.restart();
+    }
+
+    function toggle(mode: string, returnMode: string): void {
+        show(baseMode === mode ? returnMode : mode);
+    }
+
+    function togglePinned(): void {
+        if (baseMode === "collapsed" || baseMode === "peek") return;
+        pinned = !pinned;
+        if (pinned) closeTimer.stop();
+        else armClose();
+    }
+
+    function shortDisplay(value: string, limit: int): string {
+        return Array.from(value.replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, " ")
+            .replace(/\s+/g, " ").trim()).slice(0, limit).join("");
+    }
+
+    function clearNotification(): void {
+        notificationTimer.stop();
+        notificationApp = "";
+    }
+
+    function finishNotification(): void {
+        clearNotification();
+        if (osdTimer.running || handoffPending || panelOpen) return;
+        // Expired banner must not reopen hover under a held pointer.
+        if (baseMode === "collapsed" && pointerInside) suppressHover = true;
+        else armClose();
+    }
+
+    function dismissNotification(): void {
+        if (notificationTimer.running) finishNotification();
+    }
+
+    function notify(app: string, title: string, summary: string): bool {
+        if (!Config.enableNotificationIsland || panelOpen || pinned || handoffPending
+            || (pointerInside && baseMode !== "collapsed"))
+            return false;
+        // Discard title/body; render app plus a generic label.
+        notificationApp = shortDisplay(app, 60);
+        openTimer.stop();
+        closeTimer.stop();
+        notificationTimer.restart();
+        return true;
+    }
+
+    function osd(kind: string, value: real, muted: bool): bool {
+        if (!["volume", "brightness"].includes(kind) || !Number.isFinite(value))
+            return false;
+        osdKind = kind;
+        osdValue = Math.max(0, Math.min(1, value));
+        osdMuted = muted;
+        // Don't cover active interaction or external-panel handoff with OSD.
+        if (panelOpen || pinned || handoffPending || (pointerInside && baseMode !== "collapsed"))
+            return false;
+        openTimer.stop();
+        closeTimer.stop();
+        osdTimer.restart();
+        return true;
+    }
+
+    // Wait for morph completion before arming destination entry.
+    Timer {
+        id: entrySettle
+        interval: Theme.motion + 32
+        onTriggered: {
+            if (!state.panelEntryPending) return;
+            if (state.pointerInside) state.finishPanelEntry();
+            else entryGrace.restart();
+        }
+    }
+    Timer {
+        id: entryGrace
+        interval: Math.max(0, Config.panelEntryGrace)
+        onTriggered: {
+            if (!state.panelEntryPending) return;
+            // Unentered unpinned panel returns to normal leave after grace.
+            state.finishPanelEntry();
+            state.armClose();
+        }
+    }
+
+    Timer {
+        id: openTimer
+        interval: Config.hoverDelay
+        onTriggered: {
+            if (state.pointerInside && state.baseMode === "collapsed" && state.hoveringAllowed
+                && !osdTimer.running && !notificationTimer.running)
+                state.show(Config.enableMidStepHover ? "peek" : "expanded");
+        }
+    }
+
+    Timer {
+        id: closeTimer
+        interval: state.panelOpen ? Config.panelLeaveDelay
+            : state.baseMode === "peek" ? Config.peekLeaveDelay : Config.expandedLeaveDelay
+        onTriggered: {
+            if (!state.pointerInside && !state.pinned && !osdTimer.running && !notificationTimer.running
+                && !state.keyboardPanel && !state.panelEntryPending)
+                state.show("collapsed");
+        }
+    }
+
+    Timer {
+        id: osdTimer
+        interval: Config.osdTimeout
+        onTriggered: {
+            if (notificationTimer.running) return;
+            if (state.pointerInside && state.baseMode === "collapsed" && state.hoveringAllowed)
+                openTimer.restart();
+            else state.armClose();
+        }
+    }
+
+    Timer {
+        id: notificationTimer
+        // Clamp latest-arrival TTL; retain no notification queue/history.
+        interval: Math.max(250, Math.min(10000, Config.notificationTimeout))
+        onTriggered: state.finishNotification()
+    }
+
+    Connections {
+        target: Config
+        function onEnableNotificationIslandChanged() {
+            if (!Config.enableNotificationIsland) state.dismissNotification();
+        }
+    }
+}

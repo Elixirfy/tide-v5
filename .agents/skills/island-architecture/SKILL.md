@@ -1,0 +1,78 @@
+---
+name: island-architecture
+description: Extend or refactor Tide Island's QML pages, state machine, configuration, services or IPC while preserving its single-window architecture.
+---
+
+# Island architecture
+
+Read `shell.qml`, `state/IslandState.qml`, `components/IslandShell.qml`
+and only the relevant view/service before editing.
+
+## Ownership map
+
+- Shell: one ShellRoot/PanelWindow, output selection, Region mask,
+  keyboard policy, service construction, typed `IpcHandler`, delayed
+  handoff to Noctalia.
+- Config: `Config.qml` output, notch, timing, reserve, notification
+  permission; `Theme.qml` geometry/animation tokens + live colors;
+  `I18n.qml` session locale and localized text/formatting.
+- State: only baseMode, mode, pointer/pin, explicit panel-entry grace,
+  transient OSD/notification, and handoff flag/timers. No view-owned
+  competing mode, no hidden duplicate popups.
+- Views: `IslandShell` hosts one ClippingRectangle + one ClockLabel;
+  overview, control center, workspace/launcher/calculator, calendar,
+  timer, power/theme/wallpaper, OSD, notification. Components render
+  state/services and emit user intents.
+- Services: KWinWorkspaces, Media/Audio/Brightness/Battery/Network,
+  Countdown, NoctaliaBridge (incl. WallpaperService, PaletteChooser,
+  KineticNightLight), NotificationService + notification_probe.py.
+  See [island-backends](../island-backends/SKILL.md) for contracts.
+
+## Geometry and mode contract
+
+Top layer Overlay, output selected by Config.monitor or first available,
+transparent entire surface except masked pill. Envelope is Theme.maxHeight
+clamped to output height; never resize it per mode. Reserve formula
+`Theme.edgeGap + Theme.heightFor("collapsed",false,false) + max(0,Config.windowGap)`
+(default 52 px) independent of mode, services and morph. If reserveSpace
+false, reserve 0, ExclusionMode.Ignore. reservePanelSpace is legacy,
+not a second dynamic-reserve control.
+
+Base modes: collapsed, peek, expanded, controlCenter, calendar, timer,
+workspacePicker, launcher, power, theme, wallpaper. Transients: osd,
+notification; never admit them to showMode as base modes. Choose
+page target dimensions in Theme, clamp to available width/height,
+mount a view under the same clipping shell, and use state.show/toggle
+instead of another Window or local state machine. Update mask via
+existing item binding, not new fullscreen MouseArea or Region.
+
+Keep the visual content at target size during morph; the outer clip
+animates and reveals pages. Maintain one ClockLabel, animate its progress,
+position and font, do not create matching clocks with overlapping opacity.
+
+## Typed IPC
+
+Check actual instance: `qs -p "$P" ipc show`, where P is absolute config
+directory. Existing stable API:
+
+- ready, status (JSON geometry, reservedTop, base/mode, workspace, timer,
+  service capability flags; no notification content).
+- toggleExpanded, toggleControlCenter, toggleCalendar, toggleTimer,
+  toggleWorkspacePicker, toggleLauncher, togglePower, toggleThemePage,
+  toggleWallpaperPicker. Toggle opens a page, never applies power/theme.
+- showMode(baseMode), dismiss, togglePinned, triggerOsd,
+  previewOsd(kind, percent, muted) (visual-only), switchWorkspace(index1based).
+- openWallpaper/openWallhaven (external Noctalia fallback),
+  openPanel(allowedIntent) (true means queued, not external success).
+
+ready() is used by the existing toggle script to authorize bar hiding:
+keep its exact visible-backing-window semantics. When adding/changing
+an IPC entry, preserve existing method names/signatures and update
+state test + shell adapter; keep any user-facing system action explicit.
+
+## Maintenance
+
+Use the state test for priority/timer regression, native shell adapter for
+geometry/IPC and input suite for component behavior; see
+[island-test-release](../island-test-release/SKILL.md). Keep code comments
+short (explain why, not what); required pragmas and safety comments stay.

@@ -1,0 +1,17 @@
+# Local test runs and render output
+.test-*/
+/run/
+/cache/
+/output/
+/render-output/
+/tests/shell-adapter.*/
+*.log
+*.pyc
+__pycache__/
+
+# Machine-local/secret overrides
+.env
+.env.*
+!.env.example
+*.pem
+*.key

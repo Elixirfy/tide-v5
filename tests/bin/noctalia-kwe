@@ -1,0 +1,28 @@
+#!/bin/sh
+test "${ISLAND_TEST_SESSION_BUS:-}" = 1 || exit 2
+test -n "${ISLAND_FIXTURE_LOG:-}" || exit 2
+sleep 0.09
+printf '%s\t' "$@" >> "$ISLAND_FIXTURE_LOG"
+printf '\n' >> "$ISLAND_FIXTURE_LOG"
+test "${ISLAND_FIXTURE_FAIL:-}" != 1 || exit 1
+case "$2" in
+  notification-dnd-status) cat "$ISLAND_FIXTURE_SETTINGS_DIR/dnd" 2>/dev/null || printf 'off\n';;
+  notification-dnd-set) printf '%s\n' "$3" > "$ISLAND_FIXTURE_SETTINGS_DIR/dnd";;
+  theme-mode-get) cat "$ISLAND_FIXTURE_SETTINGS_DIR/theme" 2>/dev/null || printf 'dark\n';;
+  theme-mode-set) printf '%s\n' "$3" > "$ISLAND_FIXTURE_SETTINGS_DIR/theme-config"
+      if [ "$3" = light ] || [ "$3" = dark ]; then printf '%s\n' "$3" > "$ISLAND_FIXTURE_SETTINGS_DIR/theme"; fi;;
+  config-get)
+      case "$3" in
+        theme.mode) cat "$ISLAND_FIXTURE_SETTINGS_DIR/theme-config" 2>/dev/null || printf 'dark\n';;
+        wallpaper.directory) cat "$ISLAND_FIXTURE_SETTINGS_DIR/wallpaper-dir";;
+        wallpaper.per_monitor_directories) printf 'false\n';;
+      esac;;
+  wallpaper-get) cat "$ISLAND_FIXTURE_SETTINGS_DIR/wallpaper-current";;
+  wallpaper-set)
+      test "$#" = 4 && test "$3" = TEST-1 || exit 3
+      printf '%s\n' "$4" > "$ISLAND_FIXTURE_SETTINGS_DIR/wallpaper-current";;
+  session) test "$3" = lock-and-suspend || exit 4;; # Fixture logs only; never runs real session actions.
+  theme-mode-toggle)
+      mode=$(cat "$ISLAND_FIXTURE_SETTINGS_DIR/theme" 2>/dev/null || printf dark)
+      if [ "$mode" = dark ]; then printf 'light\n'; else printf 'dark\n'; fi > "$ISLAND_FIXTURE_SETTINGS_DIR/theme";;
+esac

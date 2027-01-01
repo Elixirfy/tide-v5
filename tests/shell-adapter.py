@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+"""Generate a native QML adapter from a copied production root.
+
+Only the unavailable compositor window is substituted. Test real root IPC
+function bodies, IslandShell, state, theme and actual NoctaliaBridge against
+a harmless process fixture.
+No assertion here proves Wayland input delivery or app workarea behavior.
+"""
+import pathlib, re, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+def replace_once(old, new):
+    global s
+    assert s.count(old) == 1, old
+    s = s.replace(old, new, 1)
+
+replace_once("    PanelWindow {", "    FloatingWindow {")
+replace_once("        anchors { top: true; left: true; right: true }", "        implicitWidth: 1280")
+replace_once("        exclusionMode: Config.reserveSpace ? ExclusionMode.Normal : ExclusionMode.Ignore\n", "")
+replace_once("        exclusiveZone: reservedZone\n", "")
+s, n = re.subn(r"^        WlrLayershell\.[^\n]*\n", "", s, flags=re.M)
+assert n == 3, "Expected the three compositor-specific WlrLayershell assignments"
+replace_once("""    NoctaliaBridge {
+        id: noctalia
+        outputName: panel.output?.name || ""
+        statusVisible: IslandState.baseMode === "controlCenter" || IslandState.baseMode === "theme"
+        schemeVisible: IslandState.baseMode === "theme"
+    }""", """    NoctaliaBridge {
+        id: noctalia
+        outputName: panel.output?.name || ""
+        statusVisible: IslandState.baseMode === "controlCenter" || IslandState.baseMode === "theme"
+        schemeVisible: IslandState.baseMode === "theme"
+        onOpened: target => root.bridgeCalls = root.bridgeCalls.concat([target])
+    }""")
+replace_once('    IpcHandler {\n        target: "island"', '    IpcHandler {\n        id: api\n        target: "island"')
+
+suffix = '''
+    property int checkCount: 0
+    property int failCount: 0
+    property int compactZone: -1
+    property int surfaceW: -1
+    property int surfaceH: -1
+    property int index: -1
+    property int samples: 0
+    property int unstableSamples: 0
+    property int badMaskSamples: 0
+    property var bridgeCalls: []
+
+    function result(): var { return JSON.parse(api.status()); }
+
+    function visibleType(item, name): bool {
+        if (!item) return false;
+        if (String(item).includes(name) && item.visible && item.enabled && item.opacity > 0.5)
+            return true;
+        for (const child of (item.children || [])) if (visibleType(child, name)) return true;
+        return false;
+    }
+
+    function check(value, label) {
+        checkCount++;
+        if (!value) {
+            failCount++;
+            console.error("SHELL_FAIL: " + label + " status=" + api.status());
+        } else console.log("SHELL_PASS: " + label);
+    }
+
+    function stable(label) {
+        const value = result();
+        check(value.reservedTop === compactZone, "fixed compact reservation - " + label);
+        check(value.surface.width === surfaceW && value.surface.height === surfaceH,
+            "stable surface size - " + label);
+        check(Math.abs(value.pill.x - (surfaceW - value.pill.width) / 2) < 2,
+            "pill stays centered - " + label);
+        check(value.pill.y >= 0 && value.pill.y + value.pill.height <= surfaceH + 1,
+            "pill fits fixed surface - " + label);
+    }
+
+    function settled(label) {
+        const value = result();
+        check(value.mode === label, "actual root IPC mode " + label);
+        check(Math.abs(value.pill.width - Math.min(surfaceW - 16, Theme.widthFor(label))) < 2,
+            "pill settles to target width " + label);
+        stable(label);
+    }
+
+    property var checks: [
+        { delay: 550, run: function() {
+            const value = result();
+            compactZone = Theme.edgeGap + Theme.heightFor("collapsed", false, false) + Config.windowGap;
+            surfaceW = value.surface.width;
+            surfaceH = value.surface.height;
+            check(api.ready(), "legacy ready() returns true after backing window visible");
+            check(value.mode === "collapsed", "startup mode");
+            stable("collapsed");
+            check(!api.showMode("unknown") && result().mode === "collapsed", "invalid explicit mode rejected");
+            check(!api.openPanel("bogus") && !result().handoffPending, "invalid external panel rejected");
+            check(!noctalia.screenshotAvailable ? !api.openPanel("screenshot") : true,
+                "unavailable screenshot intent rejected without starting UI");
+            check(noctalia.available, "actual NoctaliaBridge discovers isolated process fixture");
+            api.toggleExpanded();
+        } },
+        { delay: Theme.motion + 120, run: function() {
+            settled("expanded");
+            api.toggleControlCenter();
+        } },
+        { delay: Theme.motion + 120, run: function() {
+            settled("controlCenter");
+            check(!api.previewOsd("volume", 45, false) && result().mode === "controlCenter",
+                "preview OSD cannot obscure active panel");
+            api.togglePinned();
+            api.toggleCalendar();
+        } },
+        { delay: Theme.motion + 120, run: function() {
+            settled("calendar");
+            check(result().pinned, "root pin persists between modes");
+            api.toggleTimer();
+        } },
+        { delay: Theme.motion + 120, run: function() {
+            settled("timer");
+            api.toggleWorkspacePicker();
+        } },
+        { delay: Theme.motion + 120, run: function() {
+            settled("workspacePicker");
+            check(IslandState.panelOpen, "workspace picker asks for panel keyboard policy");
+            api.toggleLauncher();
+        } },
+        { delay: Theme.motion + 120, run: function() {
+            settled("launcher");
+            check(IslandState.panelOpen && IslandState.keyboardPanel, "launcher has interactive keyboard mode");
+            check(visibleType(islandShell, "LauncherView"), "native launcher component is rendered");
+            api.togglePower();
+        } },
+        { delay: Theme.motion + 120, run: function() {
+            settled("power");
+            check(visibleType(islandShell, "PowerView"), "native power component rendered without invoking action");
+            api.toggleThemePage();
+        } },
+        { delay: Theme.motion + 120, run: function() {
+            settled("theme");
+            check(visibleType(islandShell, "ThemeView"), "native theme component rendered without applying mode");
+            api.toggleWallpaperPicker();
+        } },
+        { delay: Theme.motion + 150, run: function() {
+            settled("wallpaper");
+            check(visibleType(islandShell, "WallpaperView"), "native wallpaper component rendered without applying wallpaper");
+            api.dismiss();
+        } },
+        { delay: Theme.motion + 120, run: function() {
+            settled("collapsed");
+            check(!result().pinned, "root dismiss clears pin");
+            check(!api.previewOsd("bad", 12, false) && !api.previewOsd("volume", -1, false)
+                && !api.previewOsd("brightness", 101, false), "visual preview argument validation");
+            check(api.previewOsd("brightness", 65, false), "valid visual preview accepted");
+        } },
+        { delay: Theme.motion + 120, run: function() {
+            settled("osd");
+            check(IslandState.osdKind === "brightness" && IslandState.osdValue === 0.65,
+                "visual-only preview payload reaches real state");
+            api.showMode("expanded");
+            check(result().mode === "expanded", "explicit open interrupts OSD");
+            api.openWallhaven();
+            check(result().mode === "collapsed" && result().handoffPending,
+                "Wallhaven callback enters collapsed handoff");
+            // New explicit open should cancel old handoff before it can toggle.
+            api.showMode("expanded");
+            check(!result().handoffPending, "explicit reopen cancels stale handoff");
+        } },
+        { delay: Theme.motion + 120, run: function() {
+            check(bridgeCalls.length === 0, "canceled handoff made no bridge call");
+            api.openWallhaven();
+        } },
+        { delay: Theme.motion + 180, run: function() {
+            check(!result().handoffPending && bridgeCalls.length === 1 &&
+                bridgeCalls[0] === "wallhaven", "completed Wallhaven handoff calls bridge exactly once");
+            stable("after Wallhaven");
+            api.openWallpaper();
+            api.dismiss();
+        } },
+        { delay: Theme.motion + 120, run: function() {
+            check(bridgeCalls.length === 1 && !result().handoffPending,
+                "explicit dismissal cancels queued wallpaper handoff");
+            check(api.openPanel("calculator"), "new generic external intent accepted");
+        } },
+        { delay: Theme.motion + 180, run: function() {
+            check(bridgeCalls.length === 2 && bridgeCalls[1] === "calculator",
+                "calculator intent reaches real Noctalia bridge once");
+            check(api.openPanel("settings"), "settings external intent accepted");
+        } },
+        { delay: Theme.motion + 180, run: function() {
+            check(bridgeCalls.length === 3 && bridgeCalls[2] === "settings",
+                "settings intent reaches real Noctalia bridge once");
+            Config.reserveSpace = false;
+            check(result().reservedTop === 0, "reserveSpace false disables workarea inset");
+            Config.reserveSpace = true;
+            stable("reservation restored");
+            check(samples > 30 && unstableSamples === 0,
+                "continuous morph sampled with stable reservation/surface/centering (" + samples + " samples)");
+            check(samples > 30 && badMaskSamples === 0,
+                "input mask bindings follow item and radii at every sampled frame");
+            console.log("SHELL_TEST_RESULT checks=" + checkCount + " failures=" + failCount +
+                " reservedTop=" + compactZone + " surface=" + surfaceW + "x" + surfaceH +
+                " sampledFrames=" + samples);
+            Qt.quit();
+        } }
+    ]
+
+    function next() {
+        index++;
+        if (index >= checks.length) return;
+        driver.interval = checks[index].delay;
+        driver.restart();
+    }
+
+    Timer {
+        interval: 16
+        repeat: true
+        running: root.compactZone >= 0
+        onTriggered: {
+            root.samples++;
+            const value = root.result();
+            if (value.reservedTop !== root.compactZone || value.surface.width !== root.surfaceW
+                || value.surface.height !== root.surfaceH
+                || Math.abs(value.pill.x - (root.surfaceW - value.pill.width) / 2) > 2
+                || value.pill.y < 0 || value.pill.y + value.pill.height > root.surfaceH + 1)
+                root.unstableSamples++;
+            // This verifies the real Region bindings, not actual native event
+            // delivery (the cloud offscreen platform doesn't apply Qt masks).
+            if (panel.mask.item !== islandShell || Math.abs(panel.mask.radius - islandShell.radius) > 1
+                || Math.abs(panel.mask.topLeftRadius - islandShell.topLeftRadius) > 1
+                || Math.abs(panel.mask.topRightRadius - islandShell.topRightRadius) > 1)
+                root.badMaskSamples++;
+        }
+    }
+
+    Timer {
+        id: driver
+        onTriggered: {
+            root.checks[root.index].run();
+            root.next();
+        }
+    }
+
+    Component.onCompleted: next()
+'''
+assert s.rstrip().endswith("}")
+s = s.rstrip()[:-1] + suffix + "\n}\n"
+p.with_name("shell-adapter-test.qml").write_text(s)

@@ -1,0 +1,55 @@
+// Independent expected accessible labels for the en_US/vi_VN test cases.
+// Does not import the production translation dictionary; failures catch missing labels.
+.pragma library
+const english = {
+    "Chọn desktop": "Choose desktop",
+    "Tạm dừng Preview track": "Pause Preview track",
+    "Phát Preview track": "Play Preview track",
+    "Mở ứng dụng hoặc máy tính": "Open apps or calculator",
+    "Tìm ứng dụng hoặc nhập phép tính bắt đầu bằng dấu bằng": "Search apps or enter an expression starting with equals",
+    "Kết quả phép tính": "Calculation result",
+    "Mở lịch": "Open calendar",
+    "Tháng sau": "Next month",
+    "Về tổng quan": "Back to overview",
+    "Hẹn giờ": "Timer",
+    "1 phút": "1 min",
+    "Bắt đầu": "Start",
+    "Tạm dừng": "Pause",
+    "Đặt lại": "Reset",
+    "Tổng quan": "Overview",
+    "Quay lại": "Back",
+    "Mở bảng điều khiển": "Open Control Center",
+    "Âm thanh": "Audio",
+    "Yên lặng": "Do Not Disturb",
+    "Ánh sáng đêm": "Night Light",
+    "Bật hoặc tắt mic": "Toggle microphone",
+    "Âm lượng": "Volume",
+    "Độ sáng": "Brightness",
+    "Ghim bảng điều khiển": "Pin Control Center",
+    "Bỏ ghim bảng điều khiển": "Unpin Control Center",
+    "Chọn giao diện": "Choose appearance",
+    "Giao diện Sáng": "Appearance Light",
+    "Giao diện Tự động": "Appearance Auto",
+    "Menu nguồn": "Power menu",
+    "Tắt máy": "Shut down",
+    "Xác nhận": "Confirm",
+    "Hủy": "Cancel",
+    "Ngủ": "Sleep",
+    "Hình nền": "Wallpaper",
+    "Chọn hình nền Dunes · demo": "Choose wallpaper Dunes · demo",
+    "Chọn hình nền Pines · demo": "Choose wallpaper Pines · demo",
+    "Chọn hình nền Night · demo": "Choose wallpaper Night · demo",
+    "Áp dụng": "Apply",
+    "Bảng màu Ayu": "Color scheme Ayu",
+    "Bảng màu Eldritch": "Color scheme Eldritch",
+    "Bảng màu Gruvbox": "Color scheme Gruvbox",
+    "Bảng màu Catppuccin": "Color scheme Catppuccin",
+    "Áp dụng bản xem trước": "Apply preview",
+    "Chế độ hiển thị": "Display mode",
+    "Mở lịch sử thông báo": "Open notification history",
+    "Ẩn thông báo trên Island": "Dismiss notification preview"
+}
+function label(name) {
+    const vietnamese=Qt.locale().name.split('_')[0] === 'vi'
+    return vietnamese ? name : (english[name] ?? name)
+}

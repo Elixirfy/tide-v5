@@ -1,0 +1,110 @@
+---
+name: island-test-release
+description: Verify or package Tide Island changes using native QML/state/backend/input tests, performance evidence, isolated fixtures, and a controlled KineticWE trial with Tide rollback.
+---
+
+# Testing and release
+
+Before changing production, record the exact source used for the test.
+Separate development copy from installed `~/.config/quickshell/island`;
+no autostart, sudo, compositor restart or Tide hide merely to test a page.
+Root AGENTS and other skills define invariants.
+
+## Cloud verification
+
+Use actual Quickshell binary matching Qt if available. Default test harness
+uses qs; set QS_BIN=/absolute/path/to/qs for selected runner. Run the small
+relevant suite for the change, serially if AppImage ABI/concurrency flakes:
+
+```sh
+tests/run-state.sh
+tests/run-shell-adapter.sh .
+tests/offscreen.sh /path/to/qs
+ISLAND_TEST_APPEARANCE_ONLY=1 tests/offscreen.sh /path/to/qs
+tests/theme-test.sh /path/to/qs
+tests/scheme-test.sh /path/to/qs
+tests/run-notifications.sh
+node tests/calculator-test.cjs
+ISLAND_PREVIEW_LOCALE=en_US.UTF-8 tests/run-input.sh
+ISLAND_PREVIEW_LOCALE=vi_VN.UTF-8 tests/run-input.sh
+
+# Optional picker-specific QtTest and edge-gradient pixel checks:
+ISLAND_PREVIEW_QML=theme-keyboard.qml tests/input/render-preview.sh . /tmp/island-keys
+ISLAND_PREVIEW_QML=theme-opacity.qml tests/input/render-preview.sh . /tmp/island-theme-edge
+python3 tests/input/verify-theme-opacity.py /tmp/island-theme-edge
+ISLAND_PREVIEW_QML=wallpaper-opacity.qml tests/input/render-preview.sh . /tmp/island-wall-edge
+python3 tests/input/verify-wallpaper-opacity.py /tmp/island-wall-edge
+ISLAND_PREVIEW_QML=picker-geometry.qml tests/input/render-preview.sh . /tmp/island-geometry
+python3 tests/input/check-carousel-continuity.py /tmp/island-geometry/render.log
+ISLAND_PREVIEW_QML=picker-cadence-audit.qml tests/input/render-preview.sh . /tmp/island-cadence
+ISLAND_PREVIEW_QML=picker-cardinality-audit.qml tests/input/render-preview.sh . /tmp/island-cardinality
+```
+
+Input: native QtTest with actual component QML, synthetic desktop entries/
+hardware, real accessibility labels and key/mouse events in local scene.
+Optional `tests/input/render-preview.sh <source> <output>` with locale,
+QS_BIN and optional ISLAND_PREVIEW_QML=locale-format.qml or motion.qml;
+verify-preview.py / verify-locale.py check frames/locale; motion-preview
+can encode FFmpeg clips separately if installed. For native picker VFR,
+`ISLAND_PREVIEW_WIDTH=960 ISLAND_PREVIEW_HEIGHT=540 tests/input/rich-picker-motion-run.sh . /tmp/island-vfr`
+requires FFmpeg and Pillow; verifies encoded count/timestamps match actual
+QML samples, no frame interpolation. Only temporary offscreen render
+substitutes shader clip. No production changes to get a screenshot.
+
+Fixtures are test-scoped PATH/HOME/run/XDG dirs; dedicated scheme-bin and
+bin executables are not production. Appearance tests check argv/readback
+of fake CLI, never actual suspend/reboot/logout/theme/wallpaper. Python
+notification tests use distro Python/GIO when available; helper QML
+test uses synthetic packets. No real notification contents in tests.
+
+Cloud AF_UNIX blocked → no actual Wayland PanelWindow, Quickshell socket
+or session D-Bus. Production entry may fail "No PanelWindow backend
+loaded"; shell adapter replaces this window only with FloatingWindow,
+checks typed IPC function bodies/shape/reserve/mask bindings, not real
+IPC delivery or click-through. Software offscreen shader fallback is
+test-only; don't claim rounded shader clipping or physical FPS verified.
+AppImage may warn Qt ABI mismatch (build 6.12.0 vs runtime 6.12.1);
+report native crashes, rerun serially, don't hide failures. Record exact
+tested version/hash/results and limitations in VERIFICATION.md.
+
+For animation, separate no-capture Qt AnimationDriver/callback cadence
+from expensive screenshot/encoding. Cold launcher previously 320ms first
+callback; prewarm+coalesced model reduced fixture to ~18ms (one early
+startup 42ms gap). This is callback timing, not a guaranteed real 60 FPS.
+Test fast reversals, no duplicate clock/surface, static reserve, input
+region, and visible effect of interaction. For comment-only changes
+review diff and preserve all non-comment lines/tokens; keep pragma, license,
+attribution, safety notes and string literals. No naive regex over code.
+
+## Clean source release
+
+Build archive from explicit source allowlist: shell.qml, state_test.qml,
+config/components/state/services, AGENTS.md, README.md, VERIFICATION.md,
+test harnesses + small synthetic fixture inputs, and the
+user-requested project-local `.agents/skills/*/SKILL.md`. No global Codex
+skills, session notes, actual wallpaper, credentials, logs, cache/run/
+.test-* dirs, compiled .pyc, AppImage, Qt/font packages or upstream source
+dump. Check hashes against frozen production manifest and any captured
+preview candidate; verify safe tar paths/size, then upload the clean
+named artifact. Superseded archive must not be presented as latest.
+
+## Real Fedora trial (user approval required)
+
+1. Keep Noctalia and Tide/Accordion visible. Run candidate foreground from
+   separate extracted directory with qs -p P, observe no QML/import/binding
+   errors; IPC ready/status must actually work. If overlap, use temporary
+   reserveSpace=false in preview copy. Avoid double instances.
+2. Check pointer/keyboard focus, Escape, click-through outside pill even
+   during morph, reserve invariant with tiled app, empty desktop selection
+   from shortcut and pill and correct active marker. Check media/backlight
+   etc with real devices; DND/lock/safety notification gate and real generic
+   arrival; verify Wallhaven Floating and history with Tide still visible.
+   Do not test irreversible system power actions.
+3. Only after user's acceptance consider switching bar. If a local toggle script already exists, verify it targets exactly
+   `~/.config/quickshell/island`, not preview path. Personal toggle
+   scripts are not included here. Back up old config;
+   validate script, readiness/rollback and crash recovery before hiding.
+   Noctalia continues running. No autostart unless requested.
+4. Rollback: `noctalia-kwe msg bar-show`, terminate exact config instance
+   (Ctrl+C/qs kill -p P), or local installed toggle script --rollback if available. Never broad pkill
+   or compositor restart; keep old Tide/Accordion and Wallhaven settings.

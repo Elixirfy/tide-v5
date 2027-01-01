@@ -1,0 +1,47 @@
+# Tide Island — project instructions
+
+A single Quickshell/QML Dynamic Island for Fedora 45, KineticWE (KWin fork),
+Wayland, Quickshell 0.3.2 and Noctalia-kwe 5.8.0. The current preview is
+developed offline; the user's existing Tide/Accordion and desktop session
+remain the rollback. Check the installed versions before changing a backend.
+
+## Local skills
+
+Read the relevant project skill, not every document:
+
+- [island-architecture](.agents/skills/island-architecture/SKILL.md): source
+  layout, state, services, IPC, adding modes.
+- [island-interaction](.agents/skills/island-interaction/SKILL.md): layout,
+  input, animation, keyboard selection, locale, live palette and performance.
+- [island-backends](.agents/skills/island-backends/SKILL.md): real KWin and
+  Noctalia integrations, notification privacy, action safety.
+- [island-test-release](.agents/skills/island-test-release/SKILL.md):
+  reproducible tests, cloud limits, packaging, real-session trial/rollback.
+
+## Non-negotiable project invariants
+
+- One stable top PanelWindow, one animated/clipped pill, one shared clock.
+  Fixed compact exclusive zone (52 logical px with default tokens).
+  Keep the input Region bound to the visible pill; no fullscreen input
+  capture or moving reserve when morphing.
+- One state owner. Explicit panels/keyboard interactions beat passive
+  OSD/notification, release focus when closed. Theme/wallpaper keyboard
+  and scroll selection only previews; Enter/Apply commits, Esc/back
+  cancels. Noctalia is the real source of truth, including external
+  wallpaper/theme changes. Follow system locale and live palette.
+- No separate notification server, polkit agent or Hyprland-specific
+  backend. Noctalia remains functional, including the existing Floating
+  Wallhaven panel. Do not change or disable Tide/Accordion in development.
+- Use installed services and fonts; don't introduce a heavyweight runtime,
+  dependency bundle, global configuration or autostart without request.
+- Keep code comments sparse: explain non-obvious invariants, safety and
+  race conditions next to the relevant code; move repeated architecture
+  and troubleshooting prose into the project skills. Preserve pragmas,
+  licenses and source attribution.
+- Verify the real relevant behavior in the isolated test environment.
+  Distinguish QML offscreen/fixture results from a real KineticWE session.
+  No Fedora write/activation unless explicitly requested. Never run real
+  power actions in tests.
+
+User-facing trial and rollback: [README.md](README.md).
+Measured results and limitations: [VERIFICATION.md](VERIFICATION.md).
