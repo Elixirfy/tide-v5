@@ -94,13 +94,14 @@ class Record:
     expiry: float | None
     timestamp: float
     revision: int = 1
+    sender_alive: bool = True
 
     def public(self, active=True, icon=""):
         return {
             "id": self.ident, "revision": self.revision, "app": self.app,
             "title": self.title, "body": self.body, "desktopEntry": self.desktop,
             "verifiedIcon": icon, "active": active,
-            "actions": [{"key": k, "label": v} for k, v in self.actions] if active else [],
+            "actions": [{"key": k, "label": v} for k, v in self.actions] if active and self.sender_alive else [],
         }
 
     def fingerprint(self):
@@ -127,7 +128,7 @@ class Store:
 
     def close(self, ident, reason, sender=None):
         record = self.active.get(ident)
-        if record is None or sender is not None and sender != record.sender:
+        if record is None or sender is not None and (sender != record.sender or not record.sender_alive):
             return False
         del self.active[ident]
         if not record.sensitive:
@@ -142,9 +143,22 @@ class Store:
                 self.close(ident, 1)
 
     def disconnect(self, sender):
+        now = self.clock()
         for ident, record in list(self.active.items()):
-            if record.sender == sender:
+            if record.sender != sender or not record.sender_alive:
+                continue
+            # A short-lived client can exit immediately after Notify. The
+            # accepted notification still belongs to that original unique
+            # name, but must never address or be replaced by a later sender.
+            record.sender_alive = False
+            record.actions = ()
+            record.revision += 1
+            if record.sensitive:
                 self.close(ident, 4)
+                continue
+            if record.expiry is None:
+                record.expiry = now + DEFAULT_MS / 1000
+            self.history_revision += 1
 
     def notify(self, sender, replaces, app, title, body, desktop, category, actions,
                urgency=1, transient=False, resident=False, timeout=-1):
@@ -154,7 +168,7 @@ class Store:
             app, title, body, desktop, category, actions)
         now = self.clock()
         previous = self.active.get(replaces)
-        if previous is not None and previous.sender != sender:
+        if previous is not None and (previous.sender != sender or not previous.sender_alive):
             previous = None
         duration = DEFAULT_MS if timeout < 0 else timeout
         # A sender may request permanent; bounded active quota is still enforced.
@@ -170,7 +184,7 @@ class Store:
             # No cross-sender duplicate or ID reuse.
             if not sensitive:
                 for existing in reversed(self.active.values()):
-                    if (existing.sender == sender and now - existing.timestamp < 1
+                    if (existing.sender_alive and existing.sender == sender and now - existing.timestamp < 1
                             and existing.fingerprint() == candidate.fingerprint()):
                         return existing.ident, False
             while len(self.active) >= ACTIVE_LIMIT:
@@ -200,7 +214,7 @@ class Store:
     def user_invoke(self, ident, revision, key):
         record = self.active.get(ident)
         if (record is None or revision != record.revision or record.sensitive
-                or key not in {pair[0] for pair in record.actions}):
+                or not record.sender_alive or key not in {pair[0] for pair in record.actions}):
             return False
         self.emit("action", record, key)
         if not record.resident:

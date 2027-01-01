@@ -158,7 +158,7 @@ class Receiver:
             self.active_preview = 0
 
     def event(self, kind, record, value):
-        if self.owns and not self.stopping:
+        if self.owns and not self.stopping and record.sender_alive:
             try:
                 if kind == "closed":
                     self.connection.emit_signal(record.sender, OBJECT, BUS, "NotificationClosed",
@@ -241,6 +241,7 @@ class Receiver:
             self.stop()
         elif not new and OWNER.fullmatch(name):
             self.store.disconnect(name)
+            self.queue_history_change()
 
     def tick(self):
         if self.stopping:

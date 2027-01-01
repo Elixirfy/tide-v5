@@ -99,11 +99,46 @@ class CoreTests(unittest.TestCase):
         self.assertTrue(all(len(r.title) <= 80 and r.desktop == "" for r in self.store.active.values()))
 
     def test_disconnect_and_history(self):
-        ident, _ = self.notify()
+        ident, _ = self.notify(actions=(("open", "Open"),))
         self.store.disconnect(":1.1")
-        self.assertNotIn(ident, self.store.active)
-        self.assertEqual(self.store.history_entries()[0]["id"], ident)
-        self.assertFalse(self.store.history_entries()[0]["active"])
+        self.assertIn(ident, self.store.active)
+        record=self.store.active[ident]
+        self.assertFalse(record.sender_alive)
+        self.assertEqual(record.revision, 2)
+        self.assertEqual(self.store.history_entries()[0]["actions"], [])
+        self.assertTrue(self.store.history_entries()[0]["active"])
+        self.assertEqual(self.events, [])
+        self.assertFalse(self.store.user_invoke(ident, 1, "open"))
+        self.assertFalse(self.store.user_invoke(ident, 2, "open"))
+        self.assertFalse(self.store.close(ident, 3, ":1.1"))
+        self.assertFalse(self.store.close(ident, 3, ":1.2"))
+        self.assertNotEqual(self.notify(":1.2", ident)[0], ident)
+        self.assertNotEqual(self.notify(":1.1", ident)[0], ident)
+        self.now += 5.9
+        self.store.expire()
+        self.assertIn(ident,self.store.active)
+        self.now += .2
+        self.store.expire()
+        self.assertNotIn(ident,self.store.active)
+        self.assertIn(ident,self.store.history)
+
+    def test_disconnect_permanent_bounded_and_sensitive(self):
+        ident, _ = self.notify(timeout=0, resident=True)
+        secret, _ = self.notify(title="Verification code 123456", timeout=0)
+        self.store.disconnect(":1.1")
+        self.assertNotIn(secret,self.store.active)
+        self.assertEqual(self.store.active[ident].expiry,self.now+6)
+        self.store.disconnect(":1.1")
+        self.assertEqual(self.store.active[ident].revision,2)
+        self.now += 6.1
+        self.store.expire()
+        self.assertNotIn(ident,self.store.active)
+
+    def test_disconnect_dismiss_only_new_revision(self):
+        ident,_=self.notify(actions=(("open","Open"),))
+        self.store.disconnect(":1.1")
+        self.assertFalse(self.store.user_dismiss(ident,1))
+        self.assertTrue(self.store.user_dismiss(ident,2))
 
     def test_action_filter(self):
         ident, _ = self.notify(actions=(("a", "A"), ("a", "B"), ("inline-reply", "Reply"), ("bad\n", "Bad"),

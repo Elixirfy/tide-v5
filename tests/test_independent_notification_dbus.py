@@ -109,9 +109,9 @@ esac
                 self.buffer += chunk
         self.fail("packet timeout")
 
-    def notify(self, conn, replaces=0, title="Synthetic", body="<b>fixture</b>", actions=("open", "Open")):
+    def notify(self, conn, replaces=0, title="Synthetic", body="<b>fixture</b>", actions=("open", "Open"), timeout=0):
         return call(conn, BUS, OBJECT, BUS, "Notify", "(susssasa{sv}i)",
-                    ("Example", replaces, "", title, body, actions, {"desktop-entry": GLib.Variant("s", "org.example.App")}, 0), "(u)")[0]
+                    ("Example", replaces, "", title, body, actions, {"desktop-entry": GLib.Variant("s", "org.example.App")}, timeout), "(u)")[0]
 
     def test_single_owner_refuses_competitor(self):
         self.assertEqual(bus(self.a, "RequestName", "(su)", (BUS, 4), "(u)"), 1)
@@ -154,6 +154,38 @@ esac
         self.launch()
         self.assertEqual(self.worker.wait(timeout=5), 1)
         self.assertFalse(bus(self.a, "NameHasOwner", "(s)", (BUS,), "(b)"))
+
+    def test_short_lived_sender_retains_preview_and_disables_actions(self):
+        self.launch()
+        self.packet(lambda p: p.get("type") == "status" and p.get("safeToShow"))
+        self.command(op="preview", enabled=True, previewEpoch=1)
+        time.sleep(.2)
+        sender = connection()
+        first = self.notify(sender, title="Short-lived", timeout=1800)
+        self.packet(lambda p: p.get("type") == "preview" and p.get("id") == first)
+        sender.close_sync(None)
+        self.packet(lambda p: p.get("type") == "historyChanged")
+        time.sleep(.15)
+        self.command(op="history", historyEpoch=1)
+        # History must still be active and lose actions on sender disconnect;
+        # old behavior would close both active preview and history row.
+        history = self.packet(lambda p: p.get("type") == "history")
+        record = next(r for r in history["entries"] if r["id"] == first)
+        self.assertTrue(record["active"])
+        self.assertEqual(record["actions"], [])
+        self.assertEqual(record["revision"], 2)
+        self.command(op="invoke", id=first, revision=1, key="open")
+        self.command(op="invoke", id=first, revision=2, key="open")
+        with self.assertRaises(GLib.Error):
+            call(self.b, BUS, OBJECT, BUS, "CloseNotification", "(u)", (first,), "()")
+        self.command(op="history", historyEpoch=2)
+        history = self.packet(lambda p: p.get("type") == "history")
+        self.assertTrue(next(r for r in history["entries"] if r["id"] == first)["active"])
+        # The real close packet comes from the original expiry, not disconnect.
+        closed = self.packet(lambda p: p.get("type") == "close" and p.get("id") == first, timeout=4)
+        self.assertEqual(closed["id"], first)
+        second = self.notify(self.b, replaces=first, title="Other sender")
+        self.assertNotEqual(second, first)
 
     def test_owned_sender_and_parent_release(self):
         self.launch()
