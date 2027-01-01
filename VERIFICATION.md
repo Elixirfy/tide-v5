@@ -595,4 +595,4 @@ bus (also after scoped escalation), so this real bus suite was not run
 successfully. Actual owner handoff and native Fedora remain unverified;
 do not claim deployment readiness from fixture tests.
 
-- Independent guard CLI fixture: 4/4 passed (native config true, existing/malformed owner, environment spoof, valid manual transfer/rollback, owner race after hide). Synthetic D-Bus/Wayland; native mode not activated. No durable Noctalia daemon configuration writes.
+- Independent guard CLI fixture: 8/8 passed (native config true, existing/malformed owner, environment spoof, valid manual transfer/rollback, owner race after hide, hard-kill receiver parent and supervisor, default native-disabled refusal, updater mode transition refusal). Synthetic D-Bus/Wayland; native mode not activated. No durable Noctalia daemon configuration writes.

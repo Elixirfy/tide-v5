@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Synthetic CLI ownership gate tests. Never acquire a real D-Bus name."""
 import os
+import signal
 import subprocess
 import sys
 import unittest
 from pathlib import Path
-from test_supervisor import Session, SCRIPT
+from test_supervisor import Session, SCRIPT, proc_record
 
 
 class ManualHandoffTests(unittest.TestCase):
@@ -51,6 +52,45 @@ class ManualHandoffTests(unittest.TestCase):
             result=s.fallback()
             self.assertIn("manually disabled", result["reason"])
             self.assertEqual(s.state()["notification_config"],"false")
+
+    def test_hard_kill_receiver_and_fallback(self):
+        with Session(notification_config="false") as s:
+            self.setup_receiver(s)
+            self.command(s,"start","--independent-notifications")
+            data=s.record()
+            receiver=data["notification_receiver"]["pid"]
+            os.kill(data["child"]["pid"],signal.SIGKILL)
+            s.fallback(expect_stopped=False)
+            s.wait_for(lambda: proc_record(receiver) is None, timeout=5)
+            self.assertEqual(s.state()["notification_config"],"false")
+
+    def test_default_refuses_manually_disabled_native(self):
+        with Session(notification_config="false") as s:
+            self.command(s,"start",expected=1)
+            self.assertNotIn("child-start",s.state()["events"])
+            self.assertNotIn("hide-attempt",s.state()["events"])
+
+    def test_hard_kill_guard_and_fallback(self):
+        with Session(notification_config="false") as s:
+            self.setup_receiver(s)
+            self.command(s,"start","--independent-notifications")
+            data=s.record()
+            receiver=data["notification_receiver"]["pid"]
+            os.kill(data["guard"]["pid"],signal.SIGKILL)
+            s.fallback()
+            s.wait_for(lambda: proc_record(receiver) is None, timeout=5)
+            self.assertEqual(s.state()["notification_config"],"false")
+
+    def test_update_refuses_active_independent(self):
+        with Session(notification_config="false") as s:
+            self.setup_receiver(s)
+            self.command(s,"start","--independent-notifications")
+            result=self.command(s,"update",expected=1)
+            self.assertIn("Stop independent Island explicitly",result.stderr)
+            self.assertEqual(s.record()["phase"],"active")
+            self.assertFalse(s.state()["bar"])
+            s.cmd("stop")
+            s.fallback()
 
     def test_competitor_on_post_hide(self):
         with Session(notification_config="false",mutate_on_post_hide_health={"notification_competitor":os.getpid()}) as s:

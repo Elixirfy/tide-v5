@@ -810,6 +810,9 @@ def supervised(config, rt, generation, independent=False):
             kwin, dependencies = preflight(config)
             if independent:
                 independent_preflight(require_free=True)
+            else:
+                required(noctalia("msg", "config-get", "notification.enable_daemon") != "false",
+                         "Native notifications disabled; explicitly start independent mode or manually restore native daemon")
             required(not stop_requested(), "Activation canceled")
             read_fd, write_fd = os.pipe2(os.O_CLOEXEC)
             sentinel = os.fork()
@@ -1097,6 +1100,11 @@ UPDATE_REMOTE = "https://github.com/Elixirfy/tide-v5.git"
 
 
 def update(config, rt):
+    data = rt.load()
+    if data and data.get("independent_notifications") is True:
+        required(not (owned_guard(data) or data["restore"] or owned_child(data) or pending_alive(data)
+                      or same_process(data.get("notification_receiver"))),
+                 "Stop independent Island explicitly before updating; native notifications remain manually disabled")
     required(config == SCRIPT.parent.parent, "Update must run from the installed Git checkout")
     git = executable("git")
     required(not any(name.startswith(("GIT_CONFIG_", "GIT_CONFIG")) or name in {
