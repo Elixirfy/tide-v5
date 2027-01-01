@@ -141,6 +141,75 @@ def bus_call(service, path, interface, method, *args):
     return value if isinstance(value, dict) else {}
 
 
+NOTIFICATION_NAME = "org.freedesktop.Notifications"
+INDEPENDENT_ENV = "TIDE_INDEPENDENT_NOTIFICATIONS"
+
+
+def notification_bus(method, name):
+    bus = "org.freedesktop.DBus"
+    return bus_call(bus, "/org/freedesktop/DBus", bus, method, "s", name)
+
+
+def notification_name_owned():
+    reply = notification_bus("NameHasOwner", NOTIFICATION_NAME)
+    data = reply.get("data")
+    required(reply.get("type") == "b" and isinstance(data, list) and len(data) == 1
+             and type(data[0]) is bool, "Notification bus ownership unavailable")
+    return data[0]
+
+
+def independent_preflight(require_free=False):
+    # Manual opt-in only: native config is durable and its claim may replace another owner.
+    required(noctalia("msg", "config-get", "notification.enable_daemon") == "false",
+             "Independent mode requires native notification.enable_daemon=false")
+    if require_free:
+        required(not notification_name_owned(), "Notification bus already owned; independent start refused")
+
+
+def direct_child(record, parent):
+    if not same_process(parent) or not same_process(record):
+        return False
+    try:
+        fields = Path(f"/proc/{record['pid']}/stat").read_text().rsplit(") ", 1)[1].split()
+        return int(fields[1]) == parent["pid"] and same_process(record) and same_process(parent)
+    except (OSError, ValueError, IndexError):
+        return False
+
+
+def independent_health(data, status):
+    if data.get("independent_notifications") is not True:
+        required(status.get("independentNotifications", False) is False,
+                 "Unexpected independent notification service in default mode")
+        return
+    independent_preflight()
+    required(status.get("independentNotifications") is True and status.get("notificationsAvailable") is True,
+             "Independent notification service not ready")
+    pid = status.get("notificationReceiverPid")
+    record = process_record(pid)
+    required(record is not None and direct_child(record, data["child"]),
+             "Independent notification receiver is not the owned Island child")
+    receiver_script = str(Path(data["config"]) / "services" / "independent_notification_server.py")
+    required(receiver_script in process_args(record), "Independent notification receiver executable identity mismatch")
+    first = notification_bus("GetNameOwner", NOTIFICATION_NAME)
+    owner = first.get("data")
+    required(first.get("type") == "s" and isinstance(owner, list) and len(owner) == 1
+             and isinstance(owner[0], str) and re.fullmatch(r":[0-9]+\.[0-9]+", owner[0]),
+             "Independent notification owner unavailable")
+    got = notification_bus("GetConnectionUnixProcessID", owner[0])
+    required(got.get("type") == "u" and type(pid) is int and got.get("data") == [pid]
+             and notification_bus("GetNameOwner", NOTIFICATION_NAME) == first
+             and direct_child(record, data["child"]), "Independent notification owner changed")
+    prior = data.get("notification_receiver")
+    required(prior is None or prior == record, "Independent notification receiver identity changed")
+    data["notification_receiver"] = record
+
+
+def owned_health(data, record):
+    status = health(record)
+    independent_health(data, status)
+    return status
+
+
 def kwin_owner():
     bus = "org.freedesktop.DBus"
     got = bus_call(bus, "/org/freedesktop/DBus", bus, "GetNameOwner", "s", "org.kde.KWin")
@@ -382,7 +451,7 @@ def sentinel_alive(pid):
         return False
 
 
-def launch_gate(config, generation, fd, qs):
+def launch_gate(config, generation, fd, qs, independent=False):
     required(re.fullmatch(r"[0-9a-f]{32}", generation or "") and isinstance(fd, int) and fd >= 3
              and qs == executable("qs"), "Invalid launcher identity")
     try:
@@ -391,7 +460,11 @@ def launch_gate(config, generation, fd, qs):
         os.close(fd)
     if not allowed:
         return 1
-    os.execv(qs, [qs, "--no-color", "--no-duplicate", "-p", str(config)])
+    env = dict(os.environ)
+    env.pop(INDEPENDENT_ENV, None)
+    if independent:
+        env[INDEPENDENT_ENV] = "1"
+    os.execve(qs, [qs, "--no-color", "--no-duplicate", "-p", str(config)], env)
 
 
 def positive(value):
@@ -652,6 +725,16 @@ def recover(rt, data, reason, persistent=True, revalidate_config=None, force_sho
                 return False
             time.sleep(delay)
             continue
+        # Receiver lifetime is parent-bound; never signal a bus owner merely by name.
+        receiver = data.get("notification_receiver")
+        if receiver and same_process(receiver):
+            recovery_state(rt, data, "recovering", reason + "; owned notification receiver stop pending")
+            if not persistent:
+                return False
+            time.sleep(delay)
+            continue
+        if data.get("independent_notifications") is True:
+            reason += "; independent notification receiver stopped; native notifications remain manually disabled"
         if revalidate_config is not None:
             try:
                 preflight(revalidate_config, starting=True)
@@ -697,10 +780,10 @@ def emergency(rt, generation, read_fd, inherited_lock):
         os.close(read_fd)
 
 
-def supervised(config, rt, generation):
+def supervised(config, rt, generation, independent=False):
     with rt.lock("guard.lock", seconds=3) as guard_lock:
         data = {"schema": 1, "generation": generation, "config": str(config), "guard": process_record(os.getpid()),
-                "child": None, "restore": False, "script": str(SCRIPT), "qs": "", "launch_pending": False, "session_stamp": rt.socket_stamp, "transfer_pending": False}
+                "child": None, "restore": False, "script": str(SCRIPT), "qs": "", "launch_pending": False, "session_stamp": rt.socket_stamp, "transfer_pending": False, "independent_notifications": independent}
         required(data["guard"] is not None, "Supervisor process identity unavailable")
         set_state(rt, data, "starting", "Read-only compatibility preflight")
         stopped = False
@@ -725,6 +808,8 @@ def supervised(config, rt, generation):
         revalidate = None
         try:
             kwin, dependencies = preflight(config)
+            if independent:
+                independent_preflight(require_free=True)
             required(not stop_requested(), "Activation canceled")
             read_fd, write_fd = os.pipe2(os.O_CLOEXEC)
             sentinel = os.fork()
@@ -740,13 +825,15 @@ def supervised(config, rt, generation):
             gate_r, gate_w = os.pipe2(os.O_CLOEXEC)
             try:
                 child = subprocess.Popen([sys.executable, str(SCRIPT), "--config", str(config), "--gate-fd", str(gate_r),
-                                          "--qs-executable", data["qs"], "_launch", generation],
+                                          "--qs-executable", data["qs"], "_launch", generation] + (["--independent-notifications"] if independent else []),
                                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                          close_fds=True, pass_fds=(gate_r,))
                 os.close(gate_r); gate_r = None
                 pending = capture_child(child, data, pending=True)
                 set_state(rt, data, "starting", "Owned Island launch pending", child=pending, launch_pending=True)
                 required(owned_child(data) and sentinel_alive(sentinel) and not stop_requested(), "Island launch canceled")
+                if independent:
+                    independent_preflight(require_free=True)
                 os.write(gate_w, b"G")
             finally:
                 if gate_r is not None: os.close(gate_r)
@@ -758,7 +845,7 @@ def supervised(config, rt, generation):
             while True:
                 required(not stop_requested() and owned_child(data) and sentinel_alive(sentinel), "Island or recovery sentinel exited before readiness")
                 try:
-                    health(record)
+                    owned_health(data, record)
                     break
                 except Failure as error:
                     required(time.monotonic() < deadline, f"Island startup timeout: {error}")
@@ -772,7 +859,7 @@ def supervised(config, rt, generation):
             # Journal before bar-hide: a crash in the hide request still restores.
             set_state(rt, data, "starting", "Transferring visible bar", restore=True, transfer_pending=True)
             required(guarded_hide(rt, data, wake_r, wake_w), "Native bar hide was not confirmed")
-            health(record)
+            owned_health(data, record)
             bar_config()
             required(kwin_owner() == kwin[0] and dependency_snapshot(kwin) == dependencies,
                      "Dependency changed during bar transfer")
@@ -814,7 +901,7 @@ def supervised(config, rt, generation):
                     try:
                         native = native_status()
                         required(not native["barVisible"], "Native bar became visible (restart or external restore)")
-                        health(record)
+                        owned_health(data, record)
                         break
                     except Failure:
                         if attempt or stop_requested():
@@ -859,7 +946,9 @@ def journal_intact(rt, data):
     try:
         saved = rt.load()
         return bool(saved and saved.get("generation") == data["generation"] and saved.get("restore") is True
-                    and saved.get("guard") == data.get("guard"))
+                    and saved.get("guard") == data.get("guard")
+                    and saved.get("independent_notifications") == data.get("independent_notifications")
+                    and saved.get("notification_receiver") == data.get("notification_receiver"))
     except (Failure, OSError):
         return False
 
@@ -894,6 +983,8 @@ def request_stop(rt, data, force_show=False):
                     print("Island stopped; native bar restoration not confirmed", file=sys.stderr)
                     return False
                 print("Managed Island stopped; native bar " + ("confirmed" if bar_is_visible() else "untouched or unavailable"))
+                if latest.get("independent_notifications") is True:
+                    print("Native notifications remain manually disabled; see README for safe handback")
                 return True
             time.sleep(.15)
         print("Native restoration pending; supervisor will retry. Island retained if alive.", file=sys.stderr)
@@ -912,10 +1003,11 @@ def request_stop(rt, data, force_show=False):
         return True
 
 
-def start(config, rt):
+def start(config, rt, independent=False):
     previous = rt.load()
     if previous and owned_guard(previous):
         required(previous.get("config") == str(config) and previous.get("phase") == "active", "An Island supervisor is already running or recovering")
+        required(bool(previous.get("independent_notifications")) == independent, "Stop Island before changing notification mode")
         print("Island already active")
         return True
     required(request_stop(rt, previous), "Prior recovery is incomplete; run rollback")
@@ -933,7 +1025,7 @@ def start(config, rt):
     try:
         if canceled:
             return False
-        proc = subprocess.Popen([sys.executable, str(SCRIPT), "--config", str(config), "_supervise", generation],
+        proc = subprocess.Popen([sys.executable, str(SCRIPT), "--config", str(config), "_supervise", generation] + (["--independent-notifications"] if independent else []),
                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                 start_new_session=True, close_fds=True)
         try:
@@ -1086,17 +1178,22 @@ def main():
     parser.add_argument("generation", nargs="?", help=argparse.SUPPRESS)
     parser.add_argument("--gate-fd", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--qs-executable", help=argparse.SUPPRESS)
+    parser.add_argument("--independent-notifications", action="store_true",
+                        help="explicitly start independent notifications after manually disabling native daemon")
     args = parser.parse_args()
+    os.environ.pop(INDEPENDENT_ENV, None)
     config = args.config.resolve()
     action = "rollback" if args.rollback else args.action
     os.umask(0o077)
     try:
+        required(not args.independent_notifications or action in {"start", "check", "_launch", "_supervise"},
+                 "Independent notification opt-in is valid only for explicit start/check")
         if action == "_launch":
-            return launch_gate(config, args.generation, args.gate_fd, args.qs_executable)
+            return launch_gate(config, args.generation, args.gate_fd, args.qs_executable, args.independent_notifications)
         rt = Runtime()
         if action == "_supervise":
             required(re.fullmatch(r"[0-9a-f]{32}", args.generation or ""), "Invalid supervisor generation")
-            supervised(config, rt, args.generation)
+            supervised(config, rt, args.generation, args.independent_notifications)
             return 0
         required(args.generation is None, "Unexpected argument")
         if action == "status":
@@ -1104,6 +1201,8 @@ def main():
             return 0
         if action == "check":
             preflight(config, starting=True)
+            if args.independent_notifications:
+                independent_preflight(require_free=True)
             print("Read-only compatibility preflight passed; actual surface still must pass start handshake")
             return 0
         with rt.lock("control.lock", seconds=CONTROL_TIMEOUT):
@@ -1119,7 +1218,7 @@ def main():
             if action == "toggle":
                 action = "stop" if data and (owned_guard(data) or data["restore"]) else "start"
             if action == "start":
-                return 0 if start(config, rt) else 1
+                return 0 if start(config, rt, args.independent_notifications) else 1
             return 0 if request_stop(rt, data, force_show=action == "rollback") else 1
     except (Failure, OSError, subprocess.TimeoutExpired) as error:
         print(f"Tide Island: {error}", file=sys.stderr)

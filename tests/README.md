@@ -115,3 +115,5 @@ and `/usr/bin/python3 tests/test_independent_notification_protocol.py`
 `tests/run-independent-notification-dbus.sh` creates its own private
 temporary D-Bus socket and fake Noctalia CLI; it refuses any other bus
 address. Never point this integration test at the user's session.
+
+`python3 tests/test_independent_handoff.py`: synthetic end-to-end manual opt-in, owner conflict/malformed bus fail-closed, environment scrubbing, post-hide owner race and rollback without native configuration writes.

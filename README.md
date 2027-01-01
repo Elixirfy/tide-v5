@@ -141,3 +141,19 @@ báo active chỉ vì IPC trả exit 0.
 
 Xem [VERIFICATION.md](VERIFICATION.md) về kết quả và giới hạn cloud;
 coder đọc [AGENTS.md](AGENTS.md) và hướng dẫn module tương ứng.
+
+### Chế độ thông báo độc lập (opt-in, chưa xác nghiệm native)
+
+Chế độ mặc định vẫn chỉ đọc Noctalia. Chế độ độc lập chỉ khởi động khi người dùng chủ động tắt riêng daemon thông báo Noctalia, xác nhận tên D-Bus `org.freedesktop.Notifications` không có chủ, rồi chạy `./scripts/tide-island check --independent-notifications` và `./scripts/tide-island start --independent-notifications`. Một lần chuyển chế độ thủ công (giữ DND như hiện tại):
+
+```bash
+./scripts/tide-island --rollback
+noctalia-kwe msg config-get notification.enable_daemon
+noctalia-kwe msg config-set notification.enable_daemon false
+noctalia-kwe msg config-get notification.enable_daemon
+busctl --user --auto-start=no call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus NameHasOwner s org.freedesktop.Notifications
+```
+
+Chỉ tiếp tục khi cấu hình trả về `false` và bus trả `b false`. Dừng nếu không đúng; không chạy đồng thời daemon khác. Không sửa cấu hình Noctalia tự động, không đổi DND native; chỉ receiver đúng tiến trình con của Island được chấp nhận làm chủ tên D-Bus.
+
+Dừng/rollback khôi phục bar Noctalia, dừng Tide và receiver, nhưng **không tự bật lại daemon thông báo Noctalia**: tùy chọn native tồn tại qua đăng xuất, và native có thể thay chủ tên D-Bus. Chỉ sau khi Tide đã dừng, xác nhận không còn receiver hoặc bên thứ ba sở hữu tên D-Bus rồi mới chủ động bật lại daemon Noctalia. `noctalia-kwe msg config-set notification.enable_daemon true` là thao tác thủ công, không chạy khi có daemon khác đang giữ tên; giữ DND hiện tại nếu cần tránh crash toast native. Nếu còn lỗi/race báo trạng thái và không cố bật. Launcher ổn định vẫn gọi chế độ mặc định, không tự kích hoạt chế độ độc lập; sau cập nhật cần kiểm tra lại nếu dùng opt-in.
