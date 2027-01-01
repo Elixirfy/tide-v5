@@ -1,3 +1,4 @@
+    Text { id: fixtureSystemFont; visible: false }
     property int checks: 0
     property int failures: 0
     property int step: 0
@@ -18,6 +19,7 @@
             if (step === 0) {
                 check(stat.independentNotifications && stat.notificationsAvailable && stat.notificationReceiverPid > 0, "explicit mode and exact receiver PID visible");
                 check(!notificationService.enabled, "native preview worker disabled");
+                check(Theme.displayFont === fixtureSystemFont.font.family && Theme.bodyFont === fixtureSystemFont.font.family, "theme follows system text font");
                 check(IslandState.notificationTitle === "Synthetic Sender" && stat.notificationActive, "receiver stdio preview reaches state");
                 check(stat.pill.width > 248 && stat.pill.width <= 560, "rich preview responsive width");
                 check(!api.status().includes("Synthetic Sender"), "status contains no text");

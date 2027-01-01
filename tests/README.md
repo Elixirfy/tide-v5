@@ -155,3 +155,9 @@ connection. Remove the private executable directory after the test.
 Official metadata:
 [dbus-daemon Fedora 45](https://packages.fedoraproject.org/pkgs/dbus/dbus-daemon/fedora-45-updates.html).
 This is optional test-only tooling, not a Tide runtime dependency.
+
+QML independent mode: `tests/run-independent-notification-client.sh` and
+`tests/run-independent-notification-shell.sh` with `QS_BIN` pointing to the
+isolated runtime. The former uses a synthetic receiver pipe; the latter
+exercises the actual root with test-only software clipping and fake native CLI.
+Normal root adapter and preference toggles remain regression requirements.

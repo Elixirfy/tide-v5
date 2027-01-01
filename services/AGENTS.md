@@ -14,7 +14,8 @@ preview. `independent_notification_server.py` owns the FDO name only after
 the native daemon is explicitly disabled and NameHasOwner confirms free;
 RequestName flags=4 (do-not-queue, no replacement), never retries. It is an
 exact parent-bound child of guarded Tide, exits on stdin/owner loss; the
-controller alone owns handoff/handback. Do not invoke native config writes
+controller verifies the manually requested handoff and bar recovery; native
+daemon re-enable is an explicit user action only after receiver/name release. Do not invoke native config writes
 from this service. No native daemon preview worker in independent mode.
 Bound active 64/history 30, only in RAM, no raw image loading, no notification
 content logs; use directed sender-scoped D-Bus action/close signals and

@@ -97,3 +97,10 @@ once per query, preserve collator ordering (including ties), and release
 hidden search models. Calendar cells depend on the local day, not each
 minute. Compare ordered wallpaper paths before allocating replacement
 models; retain visual identity and thumbnail quality.
+
+Independent notification mode is gated explicit startup, separate from the default
+read-only Noctalia integration. Noctalia core/palette/wallpaper and lock gate remain
+required. The parent-bound Gio receiver claims only a free FDO name with no queue
+or replacement. Guard restores the native bar, not native daemon configuration.
+Manual handback after receiver exit and unowned name avoids replacement races;
+ordinary launcher/update must not implicitly transition out of independent mode.

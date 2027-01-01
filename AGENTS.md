@@ -45,7 +45,7 @@ every document:
 - Optimize redundant queries, sorting and model writes without sacrificing
   image quality, interaction, prewarm, locale, live palette or safety.
   Measure timing/callbacks and memory separately; no unmeasured RAM/FPS claims.
-- Notification previews are ephemeral and icon-only: no visible app
+- In default read-only mode, notification previews are ephemeral and icon-only: no visible app
   label, no invented sender/attachment, show bounded native summary/body
   as PlainText only behind verified gates. Keep only current content;
   no history, logs, status IPC or automatic links/actions. Release
@@ -53,9 +53,13 @@ every document:
   dismissal or explicit page. Reject pre-baseline/replayed helper packets.
   Control Center preview switch uses one persisted bool in shell state;
   Config hard-off wins, no worker while off, never change native DND.
-- No separate notification server, polkit agent or Hyprland-specific
-  backend. Noctalia remains functional, including the existing Floating
-  Wallhaven panel. Do not change or disable Tide/Accordion in development.
+- Default mode never owns the FDO notification name. Explicit independent
+  notification mode requires native daemon disabled and bus free; one
+  parent-bound Gio receiver, no queue/replacement, sender-scoped actions,
+  bounded RAM-only history, lock/DND fail closed. Native config handoff and
+  handback remain manual; guard restores bar separately, never implicitly
+  change notification mode during update. No polkit agent or Hyprland backend.
+  Noctalia core remains functional, including Floating Wallhaven and Accordion.
 - Use installed services and fonts; don't introduce a heavyweight runtime,
   dependency bundle, global configuration or autostart without request.
 - Keep code comments sparse: explain non-obvious invariants, safety and

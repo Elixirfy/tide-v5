@@ -154,3 +154,11 @@ active Island, successful fast-forward and fresh startup, failure and
 fallback. Keep launcher path and update/start exit semantics stable;
 document changes in README/VERIFICATION and relevant AGENTS/skills in
 the same commit. Report native validation separately from fixture tests.
+
+Independent notifications: run core and GLib protocol tests, client/root offscreen
+fixtures, handoff and legacy supervisor/chaos/update tests. Run real D-Bus integration
+only in the dedicated synthetic temporary bus (native Fedora private bus accepted;
+never desktop bus). Verify no late queued claim after competitor exits, exact owner
+PID, directed action/close, lock/history/EOF and guard/receiver kill fallback. A
+private-bus pass is not native Wayland UX/handback proof. Keep README and verification
+current and preserve the stable launcher protocol.

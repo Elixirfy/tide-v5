@@ -168,8 +168,9 @@ Scope {
     readonly property var dateLocale: I18n.locale
     readonly property int motion: 300
     readonly property int fast: 160
-    readonly property string displayFont: font(["SF Compact Display", "Inter", "Red Hat Display"])
-    readonly property string bodyFont: font(["SF Compact Text", "Inter", "Noto Sans"])
+    Text { id: systemFontProbe; visible: false }
+    readonly property string displayFont: systemFontProbe.font.family || font(["SF Pro Display", "Inter", "Red Hat Display"])
+    readonly property string bodyFont: systemFontProbe.font.family || font(["SF Pro Display", "Inter", "Noto Sans"])
     // Icons are in-repo vector strokes, independent of installed icon fonts.
 
     function font(preferred): string {

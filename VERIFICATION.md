@@ -588,11 +588,24 @@ sender-isolated replacement and close, explicit action revision fence,
 resident/expiry/duplicate handling, bounded history, one-pass native-style
 markup, auth redaction, DND/lock and stale generation/epoch rejection,
 native policy fail-closed, preview off/no replay. No real user content.
-The dedicated private-bus test code checks competing owner refusal, native
-enabled refusal, verified receiver PID, directed action/close, history and
-lock/EOF release. Cloud blocks AF_UNIX bind even for an isolated synthetic
-bus (also after scoped escalation), so this real bus suite was not run
-successfully. Actual owner handoff and native Fedora remain unverified;
-do not claim deployment readiness from fixture tests.
+Cloud blocks AF_UNIX bind. On Fedora 45 the isolated private D-Bus integration
+suite ran **4/4** successfully (1.394s): native-enabled refusal, exact child PID,
+sender ownership and targeted action/close, lock/history/EOF release, and race
+where a competitor acquires after the preflight check but before atomic
+RequestName. After the competitor releases, the test verifies the name remains
+unowned (no late claim). Official Fedora-signed dbus-daemon RPM was verified,
+only two executables extracted into a temporary directory, not installed;
+no desktop D-Bus connection, native config change, or real content. Actual
+Wayland activation and handback remain unverified.
 
 - Independent guard CLI fixture: 8/8 passed (native config true, existing/malformed owner, environment spoof, valid manual transfer/rollback, owner race after hide, hard-kill receiver parent and supervisor, default native-disabled refusal, updater mode transition refusal). Synthetic D-Bus/Wayland; native mode not activated. No durable Noctalia daemon configuration writes.
+
+- Independent QML client 19/19, root offscreen 16/16 (including system font
+  selection, responsive preview, DND, in-Island history/actions, stale epochs
+  and no native history action). Default focused root 46/46, full integrated
+  root pre-font change 120/120 on retry. Final independent A/B tester ran
+  baseline 120/120 twice and current 120/120 twice with the same cloud runtime,
+  52px reserved zone; earlier root attempts exited139 at varying points amid
+  Qt 6.12.0 build vs 6.12.1 runtime warning. Logs retained; no claim of native
+  compositor proof, direct PanelWindow exit255 without compositor.
+- Integrated legacy guard 39/39 plus chaos 26/26; isolated launcher 10/10.
