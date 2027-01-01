@@ -86,19 +86,30 @@ class ProtocolTests(unittest.TestCase):
     def test_bounded_ignored_portal_image_data(self):
         # Actual GVariant structure as GTK portal emits; create serialized
         # bytes directly to avoid expanding an image into Python integers.
-        def image(size):
+        def image(size, width=512, height=512, stride=2048, alpha=True, bits=8, channels=4):
             data=GLib.Variant.new_from_bytes(GLib.VariantType.new("ay"),GLib.Bytes.new(bytes(size)),True)
-            return GLib.Variant.new_tuple(GLib.Variant("i",512),GLib.Variant("i",512),
-                GLib.Variant("i",2048),GLib.Variant("b",True),
-                GLib.Variant("i",8),GLib.Variant("i",4),data)
+            return GLib.Variant.new_tuple(GLib.Variant("i",width),GLib.Variant("i",height),
+                GLib.Variant("i",stride),GLib.Variant("b",alpha),
+                GLib.Variant("i",bits),GLib.Variant("i",channels),data)
         def request(hints, title="Synthetic portal title"):
             return GLib.Variant("(susssasa{sv}i)",("",0,"",title,"Synthetic body",[],hints,-1))
         valid=request({"desktop-entry":GLib.Variant("s","firefox"),"image-data":image(server.MAX_INPUT)})
         self.assertGreater(valid.get_size(),server.MAX_INPUT)
         self.assertTrue(server.bounded_input(valid))
+        large=request({"desktop-entry":GLib.Variant("s","firefox"),"image-data":image(4*server.MAX_INPUT,1024,1024,4096)})
+        self.assertTrue(server.bounded_input(large))
+        for malformed in (
+            image(server.MAX_INPUT, width=-1), image(server.MAX_INPUT, height=0),
+            image(server.MAX_INPUT, stride=1), image(server.MAX_INPUT, bits=16),
+            image(server.MAX_INPUT, alpha=False), image(server.MAX_INPUT, channels=3),
+            image(server.MAX_INPUT, height=511), image(server.MAX_INPUT+1)):
+            self.assertFalse(server.bounded_input(request({"image-data":malformed})))
         self.command(op="preview",enabled=True,previewEpoch=1)
         self.r.notify(":1.40",valid)
         self.assertEqual(self.r.counts["previewEmitted"],1)
+        self.assertNotIn("image-data",self.packets[-1])
+        self.r.notify(":1.41",large)
+        self.assertEqual(self.r.counts["previewEmitted"],2)
         self.assertNotIn("image-data",self.packets[-1])
         self.assertFalse(server.bounded_input(request({"unknown-large":image(server.MAX_INPUT)})))
         self.assertFalse(server.bounded_input(request({"image-data":image(server.MAX_INPUT_WITH_IMAGE)})))
@@ -114,6 +125,18 @@ class ProtocolTests(unittest.TestCase):
         parts=[valid.get_child_value(i) for i in range(8)]
         parts[6]=duplicate
         self.assertFalse(server.bounded_input(GLib.Variant.new_tuple(*parts)))
+        rejected=request({"image-data":image(server.MAX_INPUT, width=-1)})
+        errors=[]
+        class Invocation:
+            def return_dbus_error(self,*args): errors.append(args)
+        self.r.owns=True
+        before=len(self.r.store.active)
+        for _ in range(8):
+            self.r.method(None,":1.42",None,None,"Notify",rejected,Invocation())
+        self.r.owns=False
+        self.assertEqual(len(errors),8)
+        self.assertEqual(self.r.counts["rejectedSize"],8)
+        self.assertEqual(len(self.r.store.active),before)
 
     def test_default_off_epoch_and_no_replay(self):
         first = self.notify()

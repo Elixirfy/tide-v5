@@ -90,7 +90,14 @@ def bounded_input(params):
         value = entry.get_child_value(1).get_variant()
         if value.get_type_string() != "(iiibiiay)":
             return False
+        width, height, stride = (value.get_child_value(i).get_int32() for i in range(3))
+        alpha = value.get_child_value(3).get_boolean()
+        bits, channels = (value.get_child_value(i).get_int32() for i in (4, 5))
         ignored = value.get_child_value(6).get_size()
+        if (width <= 0 or height <= 0 or bits != 8 or channels != (4 if alpha else 3)
+                or not width * channels <= stride <= MAX_INPUT_WITH_IMAGE
+                or ignored not in ((height - 1) * stride + width * channels, height * stride)):
+            return False
     return ignored is not None and size - ignored <= MAX_INPUT
 
 
