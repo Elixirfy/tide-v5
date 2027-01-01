@@ -796,3 +796,51 @@ evidence, not physical keypress verification. See
 rollback must regenerate the matching running KineticWE service's KDE
 cache and verify the exact owner/readback. Documentation-only update;
 no new desktop changes made by this commit.
+
+## Native wallpaper directory fallback
+
+Base published `e6c43ebff530f15d22b2f7c64b8b152681d6e4bc2a8f1b6fc2a1c051ab9fcc52`.
+Live read-only audit: Noctalia 5.8 native base/dark/light directory
+settings empty, per-monitor false, current wallpaper in `$HOME/Pictures`.
+Native session has no environment directory override; XDG user dirs
+select `$HOME/Pictures`. This folder has five readable regular supported
+images (3 JPG, 2 PNG), no image symlinks. No image names or contents
+recorded, no dedicated Wallpaper(s) folder found at the checked standard
+locations. The old service treated empty config as current-only.
+
+Exact installed-source reference: `src/shell/wallpaper/wallpaper_paths.cpp`
+`resolveGlobalWallpaperDirectory` falls back to
+`lib/util/file_utils.h::defaultPicturesDirectory`; keep resolved-mode
+and monitor-specific directory precedence. New async local scanner uses
+XDG Pictures environment/user-dirs/HOME Pictures precedence, only when
+native effective keys are empty. No shell eval, parent-of-current guess,
+recursive walk, symlink preview/scan or broad implicit directory.
+Conservative restrictions: explicit invalid directory stays current-only;
+unsafe XDG config/disabled-home/broad or missing directory stays
+current-only; at most 40 preview paths from first 4096 entries, 4-second
+helper deadline. Current wallpaper is separate if outside the directory;
+do not scan its parent. Existing explicit apply re-reads effective native
+source and selected path, validates exact file/ack/readback; preserve
+last-action semantics and existing fog/picker UI.
+
+- Python synthetic scanner tests **12/12**.
+- Actual cloud QML native empty-directory phase **8/8**, previous explicit
+  directory/precedence/revalidation phase **15/15**; only one expected
+  default-folder fixture setter, stale candidate never written.
+  Exact frozen rerun full existing wallpaper phase passed; focused default
+  phase passed on retry after intermittent cloud exit139 amid known Qt
+  build6.12.0/runtime6.12.1 warning. Preserve failure log without inferring
+  the ABI warning as certain cause.
+- Existing appearance fixture **10/10**: configured directory, escaped URL,
+  selected file and readback, 40-path cap, symlink rejection. Synthetic
+  image paths and fake native setter, no real image contents/Noctalia writes.
+- Independent matching installed Fedora Quickshell/Qt in isolated private
+  bwrap, synthetic fixture archive SHA256
+  `dcd4783a8a614388c20e6f2c3cde6ae90d52cae01e5f589700792f1b32900229`,
+  staged tree `23dcc5a84b80c188b58dc3248822f37091e3441ca0ac57cc6ad61f0409cc78d7`:
+  unit **12/12**, empty default **8/8**, prior wallpaper **15/15**,
+  full root **125/125**, independent root **16/16**, keyboard EN/VI
+  **27/27** each, notification EN/VI **23/23** each, all exit0.
+  Temporary directories cleaned. No live wallpaper/theme write or
+  real image reads; actual application after deployment remains a
+  user-session test.

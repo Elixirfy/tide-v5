@@ -19,8 +19,10 @@ elif verb=="config-get":
     values={
         "theme.mode":s["configured_mode"], "theme.source":s["theme_source"], "theme.builtin":s["preset"],
         "theme.wallpaper_scheme":"m3-content","theme.pure_black_dark":"false",
-        "wallpaper.directory":str(root/"base"),"wallpaper.directory_dark":str(root/"dark"),
-        "wallpaper.directory_light":str(root/"light"),"wallpaper.per_monitor_directories":str(s["per_monitor"]).lower(),
+        "wallpaper.directory":s.get("wallpaper_directory", "''" if s.get("wallpaper_defaults") else str(root/"base")),
+        "wallpaper.directory_dark":"''" if s.get("wallpaper_defaults") else str(root/"dark"),
+        "wallpaper.directory_light":"''" if s.get("wallpaper_defaults") else str(root/"light"),
+        "wallpaper.per_monitor_directories":str(s["per_monitor"]).lower(),
         "wallpaper.monitor.TEST-1.directory":str(root/"monitor"),
         "wallpaper.monitor.TEST-1.directory_dark":str(root/"monitor-dark") if s["monitor_dark"] else "",
         "wallpaper.monitor.TEST-1.directory_light":"",

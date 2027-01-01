@@ -59,9 +59,15 @@ or shell); preserve precedence, finite-result and complexity checks.
 
 WallpaperService reads resolved dark/light (not configured auto), current
 wallpaper and effective directory by exact output: monitor mode, monitor
-base, global mode, global base. While picker is visible it refreshes;
-scans only configured nonrecursive directory (limit count, no unrelated
-Pictures scan, symlink/alias rejected, no downloads); validate selected
+base, global mode, global base, then native XDG Pictures default only if
+all effective keys are empty. Match Noctalia's Pictures resolution
+(XDG_PICTURES_DIR, bounded user-dirs.dirs, HOME/Pictures); never infer a
+directory from the current image. While picker is visible it refreshes;
+scan only the effective nonrecursive directory (40 paths, 4096 entries,
+4-second helper timeout; reject broad implicit folders and directory/file
+symlinks, no downloads). Invalid explicit directory does not select a
+different fallback. The individually verified current wallpaper can remain
+outside the directory, without scanning its parent. Validate selected
 model path, readable regular file and output again immediately before applying.
 Reject paths with repeated spaces that native IPC normalizes, rather than
 select another file; require acknowledgement and actual readback. Keep local

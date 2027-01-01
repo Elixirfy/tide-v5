@@ -30,3 +30,8 @@ and disable both suppress until exactly matching status acknowledgment.
 A disconnected notification sender must not immediately terminate an accepted non-sensitive preview: retain original finite expiry (permanent detached records expire after 6 seconds), invalidate actions and old revisions, reject sender replacement/close or action routing, and refresh open history without replay or a close packet. Sensitive records remain redacted and are discarded on disconnect.
 
 Independent notification diagnostics are aggregate monotonic counters in memory, scoped to the current receiver/QML generation only: accepted/rejected Notify, eligible/enqueued preview, QML received/shown. Existing guarded status exposes only these scalar counts, never app/sender names, ids, text, timestamps, per-app attribution, logs or persistence. Invalid/regressing optional count packets cannot change display gates. Differences identify suppressed or dropped offers without recording notification content.
+
+WallpaperService uses the native effective directory or XDG Pictures default
+only when all native directory settings are empty. The async scanner is
+bounded, nonrecursive, no shell eval or symlink/parent-directory inference;
+revalidate native authority and selected path before apply.

@@ -133,6 +133,63 @@ ShellRoot {
                     root.check("malformed resolved theme invalidates wallpaper metadata",!wall.available&&wall.wallpapers.length===0,{current:wall.current,dir:wall.directory,available:wall.available});
                     root.finish();break;
                 }
+            } else if(root.phase==="wallpaper-default") {
+                const pictures = root.dir + "/home/Pictures";
+                switch(root.stage) {
+                case 0:
+                    wall.refresh(); root.advance(); break;
+                case 1:
+                    if(wall.busy || root.age < 500) return;
+                    root.check("empty native dirs resolve Pictures with five regular images",
+                        wall.directory===pictures && wall.wallpapers.length===5 && wall.current===pictures+"/current.jpg"
+                        && wall.wallpapers[0].path===wall.current && !wall.wallpapers.some(w=>w.name==="escape.png"||w.name==="private.png"),
+                        {directory:wall.directory,files:wall.wallpapers.map(w=>w.name)});
+                    root.check("default-folder selection submitted",wall.apply(pictures+"/three.png"),{busy:wall.busy});
+                    root.advance(); break;
+                case 2:
+                    if(wall.busy || root.age < 500) return;
+                    root.check("default-folder commit acknowledged and read back",wall.current===pictures+"/three.png"
+                        && events.includes("wall-applied:"+pictures+"/three.png"),{events:events,current:wall.current});
+                    root.setup({wallpaper_defaults:false}); root.advance(); break;
+                case 3:
+                    if(external.running)return;
+                    root.check("old fallback selection queues revalidation",wall.apply(pictures+"/one.jpg"),{directory:wall.directory});
+                    root.advance(); break;
+                case 4:
+                    if(wall.busy || root.age < 500)return;
+                    root.check("new configured source refuses stale fallback selection",
+                        wall.directory===root.dir+"/dark" && wall.current===pictures+"/three.png"
+                        && events.includes("wall-failed:stale") && !events.includes("wall-applied:"+pictures+"/one.jpg")
+                        && !wall.wallpapers.some(w=>w.path===pictures+"/one.jpg"),{events:events,directory:wall.directory});
+                    root.setup({wallpaper_defaults:true,current:root.dir+"/old.png"});
+                    root.advance();break;
+                case 5:
+                    if(external.running)return;
+                    wall.refresh();root.advance();break;
+                case 6:
+                    if(wall.busy || root.age < 500)return;
+                    root.check("current outside default stays separate; no parent-directory scan",
+                        wall.directory===pictures && wall.wallpapers.length===6 && wall.wallpapers[0].path===root.dir+"/old.png"
+                        && wall.wallpapers.slice(1).every(w=>w.path.startsWith(pictures+"/")),{files:wall.wallpapers.map(w=>w.path)});
+                    root.setup({current:"color:#123456"});root.advance();break;
+                case 7:
+                    if(external.running)return;
+                    wall.refresh();root.advance();break;
+                case 8:
+                    if(wall.busy || root.age < 500)return;
+                    root.check("solid-color or no current still shows default directory",wall.current===""&&wall.wallpapers.length===5
+                        && wall.directory===pictures,{directory:wall.directory,count:wall.wallpapers.length});
+                    root.setup({current:pictures+"/current.jpg",wallpaper_directory:root.dir+"/alias"});root.advance();break;
+                case 9:
+                    if(external.running)return;
+                    wall.refresh();root.advance();break;
+                case 10:
+                    if(wall.busy || root.age < 500)return;
+                    root.check("explicit symlink does not fall back or enumerate target",
+                        wall.directory==="" && wall.wallpapers.length===1 && wall.wallpapers[0].path===wall.current,
+                        {directory:wall.directory,files:wall.wallpapers.map(w=>w.path)});
+                    root.finish();break;
+                }
             } else if(root.phase==="workspace") {
                 switch(root.stage) {
                 case 0:

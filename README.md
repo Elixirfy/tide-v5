@@ -13,7 +13,9 @@ Theme/hình nền: di chuyển
 bằng phím hoặc scroll để preview, Enter/Áp dụng để đổi thật, Esc/hủy để
 quay về palette hiện tại. Carousel trượt và biến hình liên tục, chuyển hướng ngay khi nhận phím/scroll
 mới. Gradient sương cố định ở hai mép, giữ rõ mục được chọn ở giữa.
-Noctalia vẫn là nguồn thiết lập thật. Launcher prewarm để tránh hitch lần
+Noctalia vẫn là nguồn thiết lập thật. Picker hình nền dùng thư mục cấu hình
+Noctalia; khi để trống, dùng XDG Pictures mặc định của Noctalia, chỉ quét ảnh
+trực tiếp, tối đa 40 mục, không quét theo thư mục cha của ảnh hiện tại. Launcher prewarm để tránh hitch lần
 mở đầu. Tối ưu tìm app/lịch/scanning hình nền và cleanup cue, giữ nguyên
 chất lượng ảnh, chuyển động và hành vi; chưa có số đo giảm RAM.
 Không cần cài bộ font hay runtime bổ sung.

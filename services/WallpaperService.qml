@@ -13,6 +13,7 @@ Scope {
     property int authorityEpoch: 0
     property string current: ""
     property string directory: ""
+    property bool scanDefaultDirectory: false
     property var wallpapers: []
     property bool refreshPending: false
     property bool scanPending: false
@@ -61,6 +62,7 @@ Scope {
         wallpapers = [];
         current = "";
         directory = "";
+        scanDefaultDirectory = false;
         if (pendingApply || pendingReadback) failed("output");
         pendingApply = "";
         pendingReadback = "";
@@ -123,8 +125,8 @@ Scope {
         const globalMode = localPath((mode === "dark" ? result.dark : result.light) || "");
         // Match Noctalia's exact-connector precedence: monitor mode, monitor base, global mode, global base.
         directory = monitorMode || localPath(result.monitor || "") || globalMode || localPath(result.directory || "");
-        // No known directory: show current file, never guess Pictures.
-        if (directory === "/" || directory === Quickshell.env("HOME")) directory = "";
+        // Empty settings use Noctalia's XDG Pictures default, not the current file's parent.
+        scanDefaultDirectory = !directory;
         return true;
     }
 
@@ -133,18 +135,20 @@ Scope {
         if (scanner.running) return;
         if (metadata.epoch !== authorityEpoch) { refreshTimer.restart(); return; }
         scanner.epoch = authorityEpoch;
-        scanner.command = ["sh", "-c",
-            "d=$1; c=$2; "
-            + "case \"$c\" in *.[pP][nN][gG]|*.[jJ][pP][gG]|*.[jJ][pP][eE][gG]|*.[wW][eE][bB][pP]|*.[bB][mM][pP]|*.[gG][iI][fF]) "
-            + "[ -f \"$c\" ] && [ ! -L \"$c\" ] && [ -r \"$c\" ] && printf '%s\\0' \"$c\";; esac; "
-            + "[ -n \"$d\" ] || exit 0; real=$(realpath -e -- \"$d\" 2>/dev/null) || exit 0; "
-            + "normal=$(realpath -ms -- \"$d\" 2>/dev/null) || exit 0; [ \"$normal\" = \"$real\" ] || exit 0; "
-            + "[ -d \"$real\" ] && [ \"$real\" != / ] && [ \"$real\" != \"$HOME\" ] || exit 0; "
-            + "find -P \"$real\" -maxdepth 1 -type f -readable "
-            + "\\( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' -o -iname '*.bmp' -o -iname '*.gif' \\) -print0 "
-            + "| head -z -n 40 | sort -z",
-            "dynamic-island-wallpaper-scan", directory, current];
+        scanner.command = ["/usr/bin/timeout", "4s", "/usr/bin/python3",
+            decodeURIComponent(String(Qt.resolvedUrl("wallpaper_scan.py")).replace(/^file:\/\//, "")),
+            directory, current, scanDefaultDirectory ? "default" : "configured"];
         scanner.running = true;
+    }
+
+    function acceptScan(text: string): bool {
+        const delimiter = text.indexOf("\u0000");
+        if (delimiter < 0) return false;
+        const actual = text.slice(0, delimiter);
+        if (actual && (!actual.startsWith("/") || /[\x00-\x1f\x7f]/.test(actual))) return false;
+        directory = actual;
+        acceptPaths(text.slice(delimiter + 1));
+        return true;
     }
 
     function acceptPaths(text: string): void {
@@ -195,6 +199,7 @@ Scope {
         wallpapers = [];
         current = "";
         directory = "";
+        scanDefaultDirectory = false;
         pendingApply = "";
         pendingReadback = "";
         failed(reason);
@@ -241,11 +246,10 @@ Scope {
                 refreshTimer.restart();
                 return;
             }
-            if (code !== 0) {
+            if (code !== 0 || !service.acceptScan(scannerOutput.text)) {
                 service.reject("scan");
                 return;
             }
-            service.acceptPaths(scannerOutput.text);
             if (service.pendingReadback) {
                 const path = service.pendingReadback;
                 service.pendingReadback = "";

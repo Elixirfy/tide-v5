@@ -180,3 +180,11 @@ ISLAND_INPUT_QML=navigation-interaction.qml ISLAND_PREVIEW_LOCALE=vi_VN.UTF-8 IS
 Synthetic actual QtTest checks overview label bounds/size, direct internal
 routes, launcher Tab/Enter, picker origin-aware Back/Esc, explicit ↗
 Wallhaven/device-settings handoffs and no implicit backend writes.
+
+### Wallpaper directory fallback
+
+Run `python3 tests/test_wallpaper_scan.py` and
+`ISLAND_ADVERSARY_PHASES='wallpaper-default wallpaper' ./tests/run-adversary-backends.sh <output-directory>`.
+The synthetic folder has five images; native empty keys, source precedence,
+explicit apply/readback, stale source, current outside the directory, color
+wallpaper and rejected symlink are covered. No real image contents or setters.
