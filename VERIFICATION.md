@@ -756,3 +756,5 @@ validation giữ nguyên, không hardcode reserve theo release.
 ### Explicit independent update-and-launch
 
 - Launcher fixture 12/12; actual local Git / synthetic desktop updater 15/15 pass (including default no-op/update, independent no-op preserves receiver PID, changed version stops verified receiver and restarts only with flag, dirty/diverged/default refusal, competing owner, native bar restoration failure, failed fresh independent check and failed startup fallback). No production desktop or GitHub changes during testing.
+
+- Follow-up exact-active predicate shares open-page checks: sentinel/guard/child, session stamp, no pending launch/transfer/rollback, exact config/controller/QS executable, independent owner proof and journal re-read after health. Independent no-op update and start refuse a pending legitimate rollback marker; targeted marker/no-op/fast-forward fixture 2/2 passed.

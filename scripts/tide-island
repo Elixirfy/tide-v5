@@ -967,19 +967,35 @@ def show_status(rt):
     print(f"{text}: {data.get('reason', 'no status')}")
 
 
+def active_managed(config, rt, data):
+    return (data and data.get("phase") == "active" and data.get("restore") is True
+            and data.get("launch_pending") is False and data.get("transfer_pending") is False
+            and data.get("config") == str(config) and data.get("script") == str(SCRIPT)
+            and rt.session_alive() and data.get("session_stamp") == rt.socket_stamp
+            and not rt.rollback_requested(data["generation"])
+            and owned_guard(data) and owned_child(data) and same_process(data.get("sentinel")))
+
+
+def require_independent_active(config, rt, data):
+    required(active_managed(config, rt, data) and data.get("independent_notifications") is True
+             and data.get("qs") == executable("qs") and journal_intact(rt, data)
+             and data.get("notification_receiver") and same_process(data["notification_receiver"]),
+             "Independent mode requires an exact active managed Island; stop/recover first")
+    owned_health(data, data["child"])
+    native = native_status()
+    required(not native["barVisible"] and not native["locked"],
+             "Independent mode requires the hidden native bar and an unlocked session")
+    latest = rt.load()
+    required(latest == data and active_managed(config, rt, latest)
+             and same_process(latest.get("notification_receiver")),
+             "Independent activation changed or rollback pending; operation refused")
+
+
 def open_page(config, rt, page):
     required(page in PAGE_MODES, "Unknown page; use " + ", ".join(PAGE_MODES))
 
-    def active(data):
-        return (data and data.get("phase") == "active" and data.get("restore") is True
-                and data.get("launch_pending") is False and data.get("transfer_pending") is False
-                and data.get("config") == str(config) and data.get("script") == str(SCRIPT)
-                and rt.session_alive() and data.get("session_stamp") == rt.socket_stamp
-                and not rt.rollback_requested(data["generation"])
-                and owned_guard(data) and owned_child(data) and same_process(data.get("sentinel")))
-
     data = rt.load()
-    required(active(data), "Tide is not the active managed Island")
+    required(active_managed(config, rt, data), "Tide is not the active managed Island")
     qs = executable("qs")
     required(qs == data.get("qs"), "Quickshell executable changed")
     record = data["child"]
@@ -987,7 +1003,7 @@ def open_page(config, rt, page):
     native = native_status()
     required(not native["locked"] and not native["barVisible"], "Tide unavailable while locked or native bar visible")
     latest = rt.load()
-    required(latest == data and active(latest), "Tide activation changed; page request refused")
+    required(latest == data and active_managed(config, rt, latest), "Tide activation changed; page request refused")
     # Only open an internal page, never start/restart or fall back to a native panel.
     reply = run([qs, "ipc", "--pid", str(record["pid"]), "call", "island", "showMode", PAGE_MODES[page]])
     required(json_value(reply) is True and same_process(record), "Owned Island refused or lost page IPC")
@@ -1039,6 +1055,8 @@ def start(config, rt, independent=False):
     if previous and owned_guard(previous):
         required(previous.get("config") == str(config) and previous.get("phase") == "active", "An Island supervisor is already running or recovering")
         required(bool(previous.get("independent_notifications")) == independent, "Stop Island before changing notification mode")
+        if independent:
+            require_independent_active(config, rt, previous)
         print("Island already active")
         return True
     required(request_stop(rt, previous), "Prior recovery is incomplete; run rollback")
@@ -1135,16 +1153,7 @@ def update_mode(config, rt, independent):
         required(independent, "Stop independent Island explicitly before updating; use --independent-notifications")
     if independent:
         if active:
-            required(data.get("independent_notifications") is True
-                     and data.get("config") == str(config) and data.get("phase") == "active"
-                     and owned_guard(data) and owned_child(data) and journal_intact(rt, data),
-                     "Independent update requires an exact active managed independent Island; stop first")
-            native = native_status()
-            required(not native["barVisible"] and not native["locked"],
-                     "Independent update requires the hidden native bar and an unlocked session")
-            required(data.get("notification_receiver") and same_process(data["notification_receiver"]),
-                     "Independent update requires the exact recorded live receiver")
-            owned_health(data, data["child"])
+            require_independent_active(config, rt, data)
         else:
             independent_preflight(require_free=True)
     return data

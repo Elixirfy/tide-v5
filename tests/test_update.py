@@ -182,6 +182,15 @@ os.execv({GIT!r}, [{GIT!r}, *args])
         self.assertEqual(self.s.state()["notification_competitor"],os.getpid())
         self.assertTrue(self.s.state()["bar"])
 
+    def test_independent_pending_rollback_refuses_noop_update_and_start(self):
+        self.start_independent()
+        marker=self.s.scope/("rollback."+self.s.record()["generation"])
+        marker.touch(mode=0o600)
+        self.cmd("update",1,independent=True)
+        self.cmd("start",1,independent=True)
+        self.assertEqual(self.git(self.repo,"rev-parse","HEAD"),self.old)
+        self.s.fallback(timeout=20)
+
     def test_independent_rollback_failure(self):
         receiver=self.start_independent()
         self.advance()
