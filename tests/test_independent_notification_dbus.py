@@ -6,9 +6,11 @@ from pathlib import Path
 import select
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 from gi.repository import Gio, GLib
 
@@ -117,6 +119,35 @@ esac
         self.assertEqual(self.worker.wait(timeout=5), 1)
         self.assertEqual(bus(self.a, "GetNameOwner", "(s)", (BUS,), "(s)"), self.a.get_unique_name())
         bus(self.a, "ReleaseName", "(s)", (BUS,), "(u)")
+        self.assertFalse(bus(self.b, "NameHasOwner", "(s)", (BUS,), "(b)"))
+        self.assertIsNotNone(self.worker.poll())
+
+    def test_request_name_race_never_queues(self):
+        # A real private-bus competitor wins after NameHasOwner=false but
+        # immediately before the receiver's atomic RequestName.
+        sys.path.insert(0, str(ROOT / "services"))
+        import independent_notification_server as server
+        receiver = server.Receiver(42)
+        self.addCleanup(receiver.cleanup)
+        original = receiver.bus
+        observed = []
+
+        def race(method, signature, args, result):
+            if method == "RequestName":
+                observed.append(args)
+                self.assertEqual(bus(self.a, "RequestName", "(su)", (BUS, 4), "(u)"), 1)
+            return original(method, signature, args, result)
+
+        receiver.bus = race
+        with patch.dict(os.environ, {"TIDE_INDEPENDENT_NOTIFICATIONS": "1"}), patch.object(
+                server, "disabled_native", return_value=True):
+            self.assertFalse(receiver.start())
+        self.assertEqual(observed, [(BUS, 4)])
+        self.assertFalse(receiver.owns)
+        self.assertEqual(bus(self.b, "GetNameOwner", "(s)", (BUS,), "(s)"), self.a.get_unique_name())
+        self.assertEqual(bus(self.a, "ReleaseName", "(s)", (BUS,), "(u)"), 1)
+        self.assertFalse(bus(self.b, "NameHasOwner", "(s)", (BUS,), "(b)"))
+        # Keep the failed receiver connection alive until cleanup: no queued owner.
 
     def test_native_enabled_refused(self):
         self.enabled.write_text("true")
