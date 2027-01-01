@@ -1,0 +1,195 @@
+#!/usr/bin/python3
+"""One bounded KineticWE-login start; never update Git or modify Noctalia."""
+import os
+from pathlib import Path
+import runpy
+import signal
+import stat
+import subprocess
+import sys
+import time
+
+PROJECT = Path(__file__).resolve().parent.parent
+CONTROLLER = PROJECT / "scripts/tide-island"
+UNIT = "tide-island-autostart.service"
+WAIT_SECONDS = 60
+C = runpy.run_path(str(CONTROLLER))
+Failure = C["Failure"]
+required = C["required"]
+
+
+def cgroup(pid):
+    try:
+        lines = Path(f"/proc/{pid}/cgroup").read_text().splitlines()
+        unified = [line.split(":", 2)[2] for line in lines if line.startswith("0::")]
+        return unified[0] if len(unified) == 1 else None
+    except OSError:
+        return None
+
+
+def validate_environment():
+    required(all(os.environ.get(k) == v for k, v in {
+        "XDG_SESSION_TYPE": "wayland", "XDG_CURRENT_DESKTOP": "KineticWE",
+        "XDG_SESSION_DESKTOP": "KineticWE"}.items()), "Not a KineticWE Wayland session")
+
+
+def session_identity():
+    validate_environment()
+    base = Path(os.environ.get("XDG_RUNTIME_DIR", ""))
+    display = os.environ.get("WAYLAND_DISPLAY", "")
+    required(base.is_absolute() and display, "Missing session runtime/display")
+    C["Runtime"].ensure_dir(base, create=False)
+    sock = Path(display) if display.startswith("/") else base / display
+    required(sock.parent == base and sock.name.startswith("wayland-"), "Unexpected Wayland socket")
+    info = sock.lstat()
+    required(stat.S_ISSOCK(info.st_mode) and info.st_uid == os.getuid(), "Wayland socket missing/unsafe")
+    fd = os.open(base / "kineticwe-compositor.pid", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as f:
+        st = os.fstat(f.fileno())
+        required(stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid() and not st.st_mode & 0o022,
+                 "Unsafe native compositor PID file")
+        raw = f.read(32).strip()
+    required(raw.isdigit(), "Invalid compositor PID")
+    pid = int(raw)
+    record = C["process_record"](pid)
+    required(record is not None and Path(os.readlink(f"/proc/{pid}/exe")).name == "kinetic-we",
+             "Compositor process not verified")
+    owner = C["kwin_owner"]()
+    reply = C["bus_call"]("org.freedesktop.DBus", "/org/freedesktop/DBus",
+                          "org.freedesktop.DBus", "GetConnectionUnixProcessID", "s", owner)
+    required(reply.get("type") == "u" and reply.get("data") == [pid]
+             and C["kwin_owner"]() == owner and C["same_process"](record), "KWin owner differs from session PID")
+    return (record, (info.st_dev, info.st_ino), owner)
+
+
+def native_ready(identity):
+    """The KineticWE target is async; do not wait for an ordering dependency."""
+    active = C["run"]([C["executable"]("systemctl"), "--user", "is-active", "kineticwe-session.target"])
+    if active != "active":
+        return False
+    state = C["run"]([C["executable"]("systemctl"), "--user", "show", "kineticwe-shell.service",
+                      "--property=MainPID,ActiveState"])
+    fields = dict(line.split("=", 1) for line in (state or "").splitlines() if "=" in line)
+    if fields.get("ActiveState") != "active" or not fields.get("MainPID", "").isdigit():
+        return False
+    pid = int(fields["MainPID"])
+    record = C["process_record"](pid)
+    if not record or int(record["stamp"]) <= int(identity[0]["stamp"]):
+        return False
+    try:
+        if Path(os.readlink(f"/proc/{pid}/exe")).name != "noctalia-kwe":
+            return False
+        # Inspect only exact necessary environment keys, never log environment.
+        env = dict(item.split(b"=", 1) for item in Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")
+                   if b"=" in item and item.split(b"=",1)[0] in (b"WAYLAND_DISPLAY",b"XDG_RUNTIME_DIR",b"XDG_CURRENT_DESKTOP"))
+        if any(env.get(k.encode()) != os.environ.get(k, "").encode()
+               for k in ("WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XDG_CURRENT_DESKTOP")):
+            return False
+        native = C["native_status"]()
+        return C["same_process"](record) and native["barVisible"] and not native["locked"]
+    except (Failure, OSError, ValueError):
+        return False
+
+
+def exact_owned(data, rt, generation, group):
+    if not data or data.get("generation") != generation or data.get("config") != str(PROJECT):
+        return False
+    guard = data.get("guard")
+    return (C["owned_guard"](data) and cgroup(guard["pid"]) == group
+            and data.get("session_stamp") == rt.socket_stamp)
+
+
+def members_alive(group, records):
+    try:
+        path = Path("/sys/fs/cgroup") / group.lstrip("/") / "cgroup.procs"
+        return any(int(pid) != os.getpid() for pid in path.read_text().split())
+    except (OSError, ValueError):
+        return any(C["same_process"](rec) and cgroup(rec["pid"]) == group for rec in records if rec)
+
+
+def main():
+    validate_environment()
+    required(sys.argv[1:] == ["--independent-notifications"], "Explicit independent mode required")
+    group = cgroup(os.getpid())
+    required(group and group.endswith("/" + UNIT), "Run only from KineticWE autostart unit")
+    os.umask(0o077)
+    canceled = False
+    start_process = None
+    def stop_request(*_):
+        nonlocal canceled
+        canceled = True
+        if start_process is not None and start_process.poll() is None:
+            start_process.terminate()
+    signal.signal(signal.SIGTERM, stop_request)
+    signal.signal(signal.SIGINT, stop_request)
+    deadline = time.monotonic() + WAIT_SECONDS
+    identity = None
+    rt = None
+    while not canceled and time.monotonic() < deadline:
+        try:
+            current = session_identity()
+            if identity is not None and current != identity:
+                raise Failure("KineticWE session changed during readiness")
+            identity = current
+            rt = C["Runtime"]()
+            data = rt.load()
+            if data and (C["owned_guard"](data) or data["restore"] or C["owned_child"](data)
+                         or C["pending_alive"](data)):
+                # A user activation already exists; never adopt or stop it.
+                print("Tide autostart skipped: an Island activation already exists")
+                return 0
+            if native_ready(identity):
+                break
+        except (Failure, OSError, ValueError):
+            if identity is not None:
+                # Once bound to a compositor, a lost identity means a session transition.
+                raise
+        time.sleep(1)
+    else:
+        print("Tide autostart skipped: session/native readiness unavailable")
+        return 0
+    if canceled:
+        return 0
+    required(session_identity() == identity and rt.session_alive(), "KineticWE session changed")
+    C["independent_preflight"](require_free=True)
+    required(C["idle_instance"](PROJECT), "Existing non-managed Island; autostart refused")
+    start_process = subprocess.Popen([str(CONTROLLER), "start", "--independent-notifications"],
+                                     stdin=subprocess.DEVNULL)
+    result = start_process.wait()
+    start_process = None
+    try:
+        data = rt.load()
+    except (Failure, OSError):
+        data = None
+    # Do not end the unit while its emergency sentinel or receiver is still
+    # recovering, even if the journal was lost. A manual instance outside
+    # this cgroup never gives the autostart unit ownership.
+    owned = data and exact_owned(data, rt, data.get("generation"), group)
+    generation = data["generation"] if owned else None
+    records = [data.get(k) for k in ("guard", "sentinel", "child", "notification_receiver")] if owned else []
+    sent_stop = False
+    while members_alive(group, records):
+        if not rt.session_alive():
+            break
+        if canceled and not sent_stop:
+            sent_stop = True
+            try:
+                latest = rt.load()
+            except (Failure, OSError):
+                latest = None
+            if generation is not None and exact_owned(latest, rt, generation, group):
+                # Existing guard owns the restoration; never force-show an unrelated session.
+                try:
+                    subprocess.run([str(CONTROLLER), "stop"], stdin=subprocess.DEVNULL, timeout=40)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass  # Guard/sentinel may still be restoring; keep holding the cgroup.
+        time.sleep(1)
+    return result
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (Failure, OSError, ValueError, subprocess.SubprocessError) as error:
+        print("Tide autostart skipped:", str(error), file=sys.stderr)
+        raise SystemExit(1)

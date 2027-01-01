@@ -205,3 +205,18 @@ Chỉ tiếp tục khi cấu hình trả về `false` và bus trả `b false`. D
 Dừng/rollback khôi phục bar Noctalia, dừng Tide và receiver, nhưng **không tự bật lại daemon thông báo Noctalia**: tùy chọn native tồn tại qua đăng xuất, và native có thể thay chủ tên D-Bus. Chỉ sau khi Tide đã dừng, xác nhận không còn receiver hoặc bên thứ ba sở hữu tên D-Bus rồi mới chủ động bật lại daemon Noctalia. `noctalia-kwe msg config-set notification.enable_daemon true` là thao tác thủ công, không chạy khi có daemon khác đang giữ tên; giữ DND hiện tại nếu cần tránh crash toast native. Nếu còn lỗi/race báo trạng thái và không cố bật. Launcher mặc định không tự kích hoạt chế độ độc lập; start mặc định từ chối nếu native daemon đang tắt. Từ phiên bản launcher hỗ trợ mode riêng, dùng một lệnh **`~/.local/bin/tide-launch --independent-notifications`** để cập nhật và khởi động Tide ở mode riêng. Flag là lựa chọn tường minh cho từng lần chạy, không lưu chế độ tự động. Khi không có bản mới, receiver đang chạy đúng quyền giữ nguyên; khi có bản mới, updater xác minh receiver/guard trước khi dừng, phục hồi bar, xác nhận tên D-Bus trống, mới fast-forward và check lại mode riêng từ controller mới. Nếu bất kỳ bước nào lỗi, không khởi động bản mới và không tự bật daemon native. Launcher cũ không có flag vẫn từ chối an toàn khi mode riêng đang chạy. Nếu đã cài launcher cũ, một lần dừng Tide rõ ràng, chạy `./scripts/tide-island update`, rồi cài lại bằng `install -m 755 scripts/tide-launch ~/.local/bin/tide-launch`; sau đó dùng flag mode riêng.
 
 Island dùng font chữ mặc định của Qt/hệ thống (cả body và display), giữ kích thước, độ đậm và icon vector riêng. Không bundle font; nếu đổi font hệ thống, mở lại Island khi cần.
+
+### Tự khởi động Tide khi đăng nhập KineticWE (opt-in)
+
+Chỉ dùng sau khi mode thông báo độc lập đã được cấu hình (native daemon false), clone ở `~/Projects/tide-v5`. Fedora/KineticWE 0.2.3 khởi tạo `kineticwe-session.target` rồi mới khởi động Noctalia; unit Tide chỉ chờ bất đồng bộ tối đa 60 giây, xác minh đúng compositor, socket và native shell hiện tại, màn hình mở khóa, tên thông báo D-Bus trống, rồi gọi guard `start --independent-notifications` đúng một lần. Không fetch Git, không cập nhật tự động, không sửa cấu hình native, không tự restart khi lỗi. Nếu user đã mở Tide thủ công hoặc có daemon khác, bỏ qua/từ chối thay vì tranh quyền.
+
+Cài một lần (không dùng `--now`, không buộc đăng xuất/restart):
+
+```bash
+mkdir -p ~/.config/systemd/user
+install -m 644 scripts/systemd/tide-island-autostart.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable tide-island-autostart.service
+```
+
+Tắt cơ chế tự khởi động ở lần đăng nhập sau: `systemctl --user disable tide-island-autostart.service` (không cần dừng Tide hiện tại). Dừng Tide đang chạy dùng controller `./scripts/tide-island --rollback`. Native daemon vẫn do người dùng bật/tắt thủ công; khi Tide không khởi động được, bar Noctalia giữ nguyên, nhưng thông báo native vẫn tắt. Xem lỗi khởi động qua `systemctl --user status tide-island-autostart.service` (chỉ log trạng thái, không log nội dung thông báo). Nếu cả guard và sentinel bị kill cưỡng bức cùng lúc, hoặc Noctalia không thể phản hồi, giới hạn fallback cũ vẫn áp dụng. Unit bị stop cưỡng bức sau timeout 45 giây không thể bảo đảm phục hồi native trong trường hợp đó. Không thử logout thật chỉ để kiểm thử source.

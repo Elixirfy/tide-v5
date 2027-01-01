@@ -975,3 +975,7 @@ existing motion, icon-only app representation, locale and privacy gates.
   privacy untouched. Actual root software-rendered offscreen synthetic
   tests, cloud fallback Sans Serif; matching Fedora runtime and installed
   font remain independent verification rather than a native Wayland claim.
+
+### KineticWE session-bound autostart candidate
+- Exact 0.2.3 source starts kineticwe-session.target asynchronously relative to native shell readiness; after compositor exit withdraws PID file then stops target. No XDG-autostart reliance, no Git/network on login.
+- Synthetic autostart lifecycle 11/11 (wrong desktop/cgroup, managed/manual duplicate, occupied FDO, one explicit start, bounded readiness, changed identity, SIGTERM exact generation and foreign generation refusal, unit semantics). Native login/logoff has not been exercised.

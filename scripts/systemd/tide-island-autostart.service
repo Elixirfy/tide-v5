@@ -1,0 +1,13 @@
+[Unit]
+Description=Tide Island (independent notifications)
+PartOf=kineticwe-session.target graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/Projects/tide-v5/scripts/tide-autostart --independent-notifications
+Restart=no
+KillMode=mixed
+TimeoutStopSec=45s
+
+[Install]
+WantedBy=kineticwe-session.target
