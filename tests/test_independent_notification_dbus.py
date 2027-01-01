@@ -100,7 +100,10 @@ esac
             ready, _, _ = select.select([self.worker.stdout], [], [], max(0, end-time.monotonic()))
             if ready:
                 chunk = os.read(self.worker.stdout.fileno(), 65536)
-                self.assertTrue(chunk, ("worker exit", self.worker.poll(), self.worker.stderr.read()[:200]))
+                if not chunk:
+                    code = self.worker.poll()
+                    # Never block reading stderr while the receiver is still running.
+                    self.fail(f"worker stdout closed (exit={code})")
                 self.buffer += chunk
         self.fail("packet timeout")
 
