@@ -19,6 +19,12 @@ Scope {
     property var wallpaperVariants: null
     property string previewKey: ""
     property string pendingPreviewKey: ""
+    property bool explicitPreviewRetry: false
+    property double previewRetryAfter: 0
+    readonly property string sourceKey: wallpaperPath + "|" + wallpaperPreset + "|" + pureBlack
+    // Publish artwork from the same verified current file as generated swatches.
+    readonly property string wallpaperPreviewUrl: available && wallpaperConfigured && wallpaperVariants && previewKey === sourceKey
+        ? "file://" + wallpaperPath.split("/").map(encodeURIComponent).join("/") : ""
     readonly property var wallpaperIds: ["m3-tonal-spot", "m3-content", "m3-fruit-salad", "m3-rainbow",
         "m3-monochrome", "vibrant", "faithful", "soft", "dysfunctional", "muted"]
     readonly property bool available: executable.length > 0 && currentId.length > 0
@@ -58,15 +64,28 @@ Scope {
     onExecutableChanged: { if (observing) refresh(); }
 
     function refresh(): void {
-        if (!busy) readInfo();
+        if (reading) { reader.retryPreview = true; return; }
+        if (!committing) readInfo(true);
     }
 
-    function readInfo(): void {
+    function clearInfo(): void {
+        currentId = "";
+        configuredId = "";
+        wallpaperConfigured = false;
+        wallpaperPath = "";
+        wallpaperVariants = null;
+        previewKey = "";
+        explicitPreviewRetry = false;
+        changedPreview.stop();
+    }
+
+    function readInfo(retryPreview: bool): void {
         if (!executable.length || reading) {
-            if (!executable.length) { currentId = ""; configuredId = ""; committing = false; }
+            if (!executable.length) { clearInfo(); committing = false; }
             return;
         }
         reading = true;
+        reader.retryPreview = retryPreview;
         reader.command = ["sh", "-c",
             "n=$1; "
             + "active=$(\"$n\" msg color-scheme-get 2>/dev/null) || exit 2; printf 'active=%s\\0' \"$active\"; "
@@ -82,19 +101,14 @@ Scope {
         reader.running = true;
     }
 
-    function parseInfo(text: string): void {
+    function parseInfo(text: string, retryPreview: bool): void {
         const data = {};
         for (const line of text.split("\u0000")) {
             const equals = line.indexOf("=");
             if (equals > 0) data[line.slice(0,equals)] = value(line.slice(equals+1));
         }
         const match = /^(builtin|wallpaper|community|custom)\s+([^\x00-\x1f\x7f]+)$/.exec(data.active || "");
-        if (!match) {
-            currentId = "";
-            configuredId = "";
-            wallpaperConfigured = false;
-            return;
-        }
+        if (!match) { clearInfo(); return; }
 
         // Missing settings use Noctalia 5.8 defaults, not the active favorite.
         const generator = data.wallpaperPreset === "error: path not found: theme.wallpaper_scheme"
@@ -112,16 +126,30 @@ Scope {
         if (path.startsWith("~/")) path = (Quickshell.env("HOME") || "") + path.slice(1);
         wallpaperPath = path.startsWith("/") && !/[\x00-\x1f\x7f]/.test(path) ? path : "";
         pureBlack = data.pureBlack === "true";
-        if (previewKey !== wallpaperPath + "|" + wallpaperPreset + "|" + pureBlack) {
+        if (!wallpaperConfigured) {
             wallpaperVariants = null;
+            previewKey = "";
+            explicitPreviewRetry = false;
+            changedPreview.stop();
+        } else if (previewKey !== sourceKey) {
+            wallpaperVariants = null;
+            explicitPreviewRetry = false;
+            changedPreview.interval = 100;
+            changedPreview.restart();
+        } else if (retryPreview && wallpaperPath && !wallpaperVariants) {
+            // Only a deliberate refresh/reopen retries a failed same-key preview.
+            explicitPreviewRetry = true;
+            changedPreview.interval = Math.max(100, previewRetryAfter - Date.now());
             changedPreview.restart();
         }
     }
 
     function previewWallpaper(): void {
-        if (!available || preview.running) return;
-        const key = wallpaperPath + "|" + wallpaperPreset + "|" + pureBlack;
-        if (key === previewKey) return;
+        if (!available || !wallpaperConfigured || preview.running) return;
+        const key = sourceKey;
+        const retry = explicitPreviewRetry && !wallpaperVariants;
+        explicitPreviewRetry = false;
+        if (key === previewKey && !retry) return;
         wallpaperVariants = null;
         if (!wallpaperPath.length) { previewKey = key; return; }
         // Read-only wallpaper palette preview; bounded time/size, no theme write/upload.
@@ -135,22 +163,19 @@ Scope {
         preview.running = true;
     }
 
-    function parsePreview(text: string): void {
+    function parsePreview(text: string): bool {
         try {
             const root = JSON.parse(text);
             const modes = {};
             for (const mode of ["dark","light"]) {
                 const p = root[mode];
                 const colors = [p.primary,p.secondary,p.tertiary,p.error];
-                if (![p.surface,...colors].every(c => /^#[0-9a-f]{6}$/i.test(c))) return;
+                if (![p.surface,...colors].every(c => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c))) return false;
                 modes[mode] = {surface:p.surface,colors:colors};
             }
-            // Discard preview for a superseded source key.
-            if (pendingPreviewKey === wallpaperPath + "|" + wallpaperPreset + "|" + pureBlack) {
-                wallpaperVariants = modes;
-                previewKey = pendingPreviewKey;
-            }
-        } catch (_) {}
+            wallpaperVariants = modes;
+            return true;
+        } catch (_) { return false; }
     }
 
     function select(id: string): bool {
@@ -172,26 +197,29 @@ Scope {
 
     Process {
         id: reader
+        property bool retryPreview: false
         stdout: StdioCollector { id: infoOutput }
         onExited: code => {
-            if (code === 0) chooser.parseInfo(infoOutput.text);
-            else {
-                chooser.currentId = "";
-                chooser.configuredId = "";
-                chooser.wallpaperConfigured = false;
-            }
+            if (code === 0) chooser.parseInfo(infoOutput.text, retryPreview);
+            else chooser.clearInfo();
             chooser.reading = false;
             chooser.committing = false;
         }
     }
     Process {
         id: preview
-        stdout: StdioCollector { onStreamFinished: chooser.parsePreview(text) }
-        onExited: {
-            // Unavailable preview stays empty; retry only a new key.
-            if (chooser.pendingPreviewKey === chooser.wallpaperPath + "|" + chooser.wallpaperPreset + "|" + chooser.pureBlack)
+        stdout: StdioCollector { id: previewOutput }
+        onExited: code => {
+            // Ignore stale/failed process output even if it looked like valid JSON.
+            if (chooser.available && chooser.wallpaperConfigured && chooser.pendingPreviewKey === chooser.sourceKey) {
+                const success = code === 0 && chooser.parsePreview(previewOutput.text);
                 chooser.previewKey = chooser.pendingPreviewKey;
-            else changedPreview.restart();
+                chooser.previewRetryAfter = success ? 0 : Date.now() + 1000;
+                if (!success) chooser.wallpaperVariants = null;
+            } else if (chooser.available && chooser.wallpaperConfigured) {
+                changedPreview.interval = 100;
+                changedPreview.restart();
+            }
         }
     }
     Process {
@@ -204,7 +232,7 @@ Scope {
         }
     }
     Timer { id: changedPreview; interval: 100; onTriggered: chooser.previewWallpaper() }
-    Timer { id: refreshAfterSet; interval: 1; onTriggered: chooser.readInfo() }
+    Timer { id: refreshAfterSet; interval: 1; onTriggered: chooser.readInfo(false) }
     Timer { running: chooser.observing && chooser.executable.length > 0
-        repeat: true; interval: 4000; onTriggered: chooser.refresh() }
+        repeat: true; interval: 4000; onTriggered: { if (!chooser.busy) chooser.readInfo(false); } }
 }

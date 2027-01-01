@@ -17,7 +17,9 @@ pipe and pidfd are exercised; only Noctalia, KWin busctl and QS CLI are
 fixture executables in isolated temp PATH/HOME/XDG. Includes crash,
 delayed hide/worker SIGKILL, partial IPC, update/recovery, stale metadata,
 multi-output/bar and rollback races. No actual bar, compositor, native
-configuration or core daemon is touched.
+configuration or core daemon is touched. Also run `python3 tests/test_chaos.py`
+for interrupted startup, final transfer races, corrupt journals/markers,
+failed signaling, output loss and concurrent toggles.
 
 ## Code-efficiency regression
 
@@ -44,7 +46,8 @@ ISLAND_PREVIEW_LOCALE=vi_VN.UTF-8 tests/run-input.sh
 
 Synthetic live snapshots/pipe packets only: native processed text (literal
 angles/entities), Unicode, auth-specific redaction, malformed inputs,
-owner/connection changes, fresh-only ID and clear/lease/TTL, verified
+owner/connection changes, post-gate resample, generation/sequence baseline
+fence, replay suppression, fresh-only ID and clear/lease/TTL, verified
 local image roots, no app-name label or content in status. The expiry
 test now verifies actual current preview display/lease instead of the
 removed unused metadata ring. Native history handoff is idempotent.
@@ -57,3 +60,22 @@ checks use:
 ISLAND_TEST_NOTIFICATION_ONLY=1 ISLAND_TEST_SOFTWARE_CLIP=1 tests/run-shell-adapter.sh .
 ```
 This is intentionally narrower than the full adapter and not native Wayland proof.
+
+## Adversarial backend and picker regressions
+
+```sh
+QS_BIN=qs tests/run-adversary-backends.sh /tmp/island-backend-adversary
+QS_BIN=qs tests/run-adversary-ui.sh /tmp/island-ui-adversary
+tests/palette-retry-test.sh "${QS_BIN:-qs}"
+tests/run-launcher-catalog.sh
+tests/run-adversarial-input.sh /tmp/island-input-adversary
+```
+
+Synthetic fixtures assert exact wallpaper resolved mode and monitor precedence,
+confirmed writes/readback, stale candidate rejection, live visible refresh,
+workspace topology validation and stable UUID selection, absent-device
+settings access, palette preview recovery/stale artwork and launcher
+stable app ID when the catalog changes. QtTest adversarial input verifies
+workspace active keyboard grace vs idle, topology changes, rapid click/Esc
+during morph, pointer/pin and bilingual/compact notification interactions. No test writes
+to native services or the Fedora configuration.

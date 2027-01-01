@@ -85,10 +85,17 @@ cấp (kể cả mô tả ảnh thật), không tự tạo mô tả.
 Không đọc lịch sử, không lưu hoặc log nội dung. Chỉ preview ID mới còn
 active khi gate lock/DND/filter/API an toàn; giữ nguyên Noctalia và toast
 native. Loại nội dung xác thực rõ ràng. Khi mất gate/lease, đóng hoặc
-thay notification (cùng ID), hết hạn hay dismiss, xóa preview; snapshot
+thay notification (cùng ID), hết hạn hay dismiss, xóa preview; helper cũ
+không được phát lại, kiểm tra lại ID sau fresh gate. Snapshot
 1 giây có thể bỏ qua thông báo rất ngắn và đóng native được nhận ra
 ở snapshot kế tiếp, không replay. Click mở history Noctalia, không tự
 chạy action/URL. Tắt riêng bằng `enableNotificationIsland: false`.
+
+Workspace giữ UUID và launcher giữ app ID khi danh sách thay đổi; phím
+Escape hủy được ngay khi Island đang morph. Picker wallpaper kiểm tra lại
+nguồn và màn hình trước Apply; theme lấy readback thực, preview lỗi có thể
+thử lại khi mở. Start bị hủy hoặc mất kiểm tra an toàn sẽ rollback, không
+báo active chỉ vì IPC trả exit 0.
 
 Xem [VERIFICATION.md](VERIFICATION.md) về kết quả và giới hạn cloud;
 coder đọc [AGENTS.md](AGENTS.md) và hướng dẫn module tương ứng.

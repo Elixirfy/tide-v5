@@ -155,6 +155,18 @@ ShellRoot {
         } },
         { delay: 330, run: function() {
             check(IslandState.mode === "collapsed", "workspace picker never sticks forever without entry");
+            IslandState.show("workspacePicker");
+        } },
+        { delay: Theme.motion + 32 + 180, run: function() {
+            check(IslandState.mode === "workspacePicker", "workspace keyboard session starts before idle timeout");
+            IslandState.noteWorkspaceKeyboardActivity();
+        } },
+        { delay: 330, run: function() {
+            check(IslandState.mode === "workspacePicker", "workspace keyboard activity extends grace beyond original timeout");
+            IslandState.noteWorkspaceKeyboardActivity();
+        } },
+        { delay: 540, run: function() {
+            check(IslandState.mode === "collapsed", "workspace keyboard inactivity still auto-collapses");
             IslandState.show("launcher");
             IslandState.show("collapsed");
             check(IslandState.mode === "collapsed", "keyboard launcher can be explicitly dismissed");

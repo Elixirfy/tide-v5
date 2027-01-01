@@ -5,3 +5,5 @@ Quickshell offscreen; never real notification content, real actions or device/se
 For notification changes run run-notifications.sh, run-notification-expiry.sh, run-state.sh,
 run-shell-adapter.sh and run-input.sh for en_US/vi_VN; verify status redaction, title/body clear,
 icon safety and unchanged reserve. Do not confuse offscreen with native Wayland/GPU proof.
+For guard/backends/selection changes, run the applicable adversarial test from tests/README.md.
+Keep failing logs and retest exact merged bytes; no measured performance claims from correctness fixtures.

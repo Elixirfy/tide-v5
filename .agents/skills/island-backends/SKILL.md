@@ -18,7 +18,8 @@ service APIs needed for the task, not unrelated settings or credentials.
   properties desktops/current, writable current UUID. Read introspection/
   GetAll via busctl; event-driven owner/desktop signals, coalesced snapshots
   and latest switch intent. Don't rebuild repeater just for current change
-  or hard-code UUIDs; empty desktops must be selectable. Check pinned windows
+  or hard-code UUIDs; empty desktops must be selectable. Reject malformed,
+  empty or duplicate topology and a removed queued target. Check pinned windows
   separately, not as a workspace widget bug.
 - MPRIS media, PipeWire sink/source, UPower battery, NetworkManager Wi-Fi,
   Bluetooth adapter. Backlight reads sysfs/uevent only if real device
@@ -34,7 +35,9 @@ service APIs needed for the task, not unrelated settings or credentials.
   the existing control-center notifications tab. Other fallback intents:
   wallpaper/launcher/calculator/clipboard/settings/session/network/audio/
   power/bluetooth/theme. Confirm installed `noctalia-kwe msg --help` before
-  changing syntax; queued request isn't proof of success.
+  changing syntax; queued request or exit 0 alone is not proof of success.
+  Confirm native `ok` for documented mutations/handoffs and read status after
+  setters, including a fresh configured-mode read after overlapping queries.
 
 ## Explicit actions and local previews
 
@@ -50,16 +53,22 @@ visible app entry. Terminal-required entry hands off to Noctalia, not a
 guessed terminal. Calculator parses bounded arithmetic (no eval, Function
 or shell); preserve precedence, finite-result and complexity checks.
 
-WallpaperService reads effective config for selected output/current file,
+WallpaperService reads resolved dark/light (not configured auto), current
+wallpaper and effective directory by exact output: monitor mode, monitor
+base, global mode, global base. While picker is visible it refreshes;
 scans only configured nonrecursive directory (limit count, no unrelated
 Pictures scan, symlink/alias rejected, no downloads); validate selected
-model path, readable regular file and output before applying. Keep local
+model path, readable regular file and output again immediately before applying.
+Reject paths with repeated spaces that native IPC normalizes, rather than
+select another file; require acknowledgement and actual readback. Keep local
 image preview and lazy thumbnails, no theme/wallpaper write until user
 commits. PaletteChooserService reads actual source/preset/mode; built-in
 swatches from attributed Noctalia v5.8 source. Wallpaper palette JSON
 generation on already-chosen local file is time/size bounded; not a
 persisted scheme write. Selection of Wallpaper retains actual generator.
-Use live generated palette roles; no fake swatches if unavailable.
+Use live generated palette roles; no fake swatches if unavailable. Show
+wallpaper art only for the matching verified source; a failed generation
+can retry on deliberate reopen/refresh, not on every idle poll.
 Color-scheme-set/theme-mode-set/wallpaper-set only on explicit commit
 (Enter/Apply), then read back. Noctalia owns the effective wallpaper/
 theme source; on external updates refresh effective source, palette and
@@ -86,7 +95,9 @@ queries; restart/change means new baseline, no backlog replay.
 Verify identity/version, unlocked, DND off, daemon enabled, empty
 filter/blacklist, unrestricted routing and explicit show_app_name.
 Track IDs alone; access summary/body only for newest eligible fresh ID
-after gate, and revalidate current ID/fingerprint. Close/replacement
+after fresh gate and re-sample the same owner so a close/replacement while
+that gate runs cannot replay stale text. Generation, sequence and fresh
+baseline fence helper output; suppress duplicate active ID after dismissal. Close/replacement
 clears on next snapshot; detect stalled worker via content-free lease.
 Use native processed summary/body without a second HTML/entity parser:
 literal unknown angle text and links remain inert PlainText. Bound input,

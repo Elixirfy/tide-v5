@@ -1,0 +1,45 @@
+#!/bin/sh
+set -eu
+test "${ISLAND_PALETTE_RETRY_TEST:-}" = 1 && test -n "${ISLAND_PALETTE_RETRY_DIR:-}" || exit 2
+dir=$ISLAND_PALETTE_RETRY_DIR
+case "$1" in
+  simulate)
+    case "$2" in
+      success) printf 'success\n' > "$dir/preview";;
+      fail) printf 'fail\n' > "$dir/preview";;
+      change) printf '%s\n' "$dir/Đường phố #100% 🏞️.png" > "$dir/path";;
+      invalid-generator) printf 'unknown\n' > "$dir/generator";;
+      invalid-active) touch "$dir/bad-active";;
+      restore) rm -f "$dir/bad-active"; printf 'vibrant\n' > "$dir/generator";;
+      *) exit 3;;
+    esac
+    exit 0;;
+  theme)
+    printf '%s\n' "$2" >> "$dir/preview-argv"
+    # Even a syntactically valid JSON response with a failed exit isn't authoritative.
+    case "$2" in
+      *100*) color='#aabbcc';;
+      *) color='#123456';;
+    esac
+    printf '{"dark":{"primary":"%s","secondary":"#223456","tertiary":"#323456","error":"#423456","surface":"#523456"},"light":{"primary":"%s","secondary":"#223456","tertiary":"#323456","error":"#423456","surface":"#523456"}}\n' "$color" "$color"
+    test "$(cat "$dir/preview")" = success
+    exit;;
+  msg)
+    case "$2" in
+      color-scheme-get) test ! -e "$dir/bad-active" || exit 7; printf 'builtin Ayu\n';;
+      wallpaper-get) cat "$dir/path";;
+      config-get)
+        case "$3" in
+          theme.source) printf '"builtin"\n';;
+          theme.builtin) printf '"Ayu"\n';;
+          theme.wallpaper_scheme) cat "$dir/generator";;
+          theme.pure_black_dark) printf 'false\n';;
+          *) exit 4;;
+        esac;;
+      color-scheme-set)
+        printf '%s\n' "$*" >> "$dir/unexpected-writes"
+        exit 5;;
+      *) exit 5;;
+    esac;;
+  *) exit 6;;
+esac

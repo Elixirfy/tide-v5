@@ -12,6 +12,11 @@ Item {
     property alias queryText: searchInput.text
     required property bool shown
     property bool active: shown
+    property string selectedId: ""
+    property string selectionQuery: ""
+    property bool selectionInitialized: false
+    readonly property int selectedIndex: selectedId ? entries.findIndex(entry => entry?.id === selectedId) : -1
+    property point lastHoverPosition: Qt.point(-100000, -100000)
     signal backRequested
     signal launched
     signal themeRequested
@@ -75,6 +80,38 @@ Item {
     }
 
     readonly property int recommendedHeight: calculatorMode ? 160 : Math.min(424, Math.max(238, 164 + entries.length * 53))
+
+    function selectIndex(index: int): void {
+        const entry = entries?.[index];
+        if (!entry?.id) return;
+        selectedId = entry.id;
+        selectionInitialized = true;
+    }
+    function synchronizeSelection(): void {
+        if (!active || calculatorMode || selectionQuery !== searchInput.text) {
+            selectedId = "";
+            selectionQuery = searchInput.text;
+            selectionInitialized = false;
+        }
+        if (!active || calculatorMode || !entries) return;
+        if (!selectionInitialized && entries.length) selectIndex(0);
+        else if (selectedId && !entries.some(entry => entry?.id === selectedId)) selectedId = "";
+    }
+    function moveSelection(delta: int): void {
+        if (!entries?.length) return;
+        const index = selectedIndex < 0 ? (delta < 0 ? entries.length - 1 : 0)
+            : (selectedIndex + entries.length + delta) % entries.length;
+        selectIndex(index);
+    }
+    function hoverSelection(index: int, scenePosition: point): void {
+        // Model reordering under a stationary cursor is not a new selection.
+        if (lastHoverPosition.x === scenePosition.x && lastHoverPosition.y === scenePosition.y) return;
+        lastHoverPosition = scenePosition;
+        selectIndex(index);
+    }
+    function revealSelection(): void {
+        if (active && selectedIndex >= 0 && list) list.positionViewAtIndex(selectedIndex, ListView.Contain);
+    }
     function activate(entry): void {
         if (!entry) return;
         // Terminal-required entries hand off to Noctalia; never guess a command.
@@ -89,18 +126,19 @@ Item {
         if (calculatorMode && result.ok) {
             resultText.forceActiveFocus();
             resultText.selectAll();
-        } else if (!calculatorMode) activate(entries[list.currentIndex]);
+        } else if (!calculatorMode) activate(entries[selectedIndex]);
     }
     onActiveChanged: {
-        if (active) {
-            searchInput.text = "";
-            list.currentIndex = 0;
-        }
+        selectedId = "";
+        selectionInitialized = false;
+        if (active) searchInput.text = "";
+        synchronizeSelection();
     }
     onShownChanged: {
-        if (shown) Qt.callLater(() => searchInput.forceActiveFocus());
+        if (shown) Qt.callLater(() => { if (launcher.shown) searchInput.forceActiveFocus(); });
     }
-    onEntriesChanged: { if (list) list.currentIndex = entries.length ? 0 : -1; }
+    onEntriesChanged: synchronizeSelection()
+    onSelectedIndexChanged: Qt.callLater(launcher.revealSelection)
 
     ColumnLayout {
         anchors.fill: parent; anchors.margins: Theme.padding
@@ -126,12 +164,8 @@ Item {
                     color: Theme.muted; font.family: Theme.bodyFont; font.pixelSize: 14; elide: Text.ElideRight
                     width: parent.width
                 }
-                Keys.onDownPressed: {
-                    if (launcher.entries.length) list.currentIndex = (list.currentIndex + 1) % launcher.entries.length;
-                }
-                Keys.onUpPressed: {
-                    if (launcher.entries.length) list.currentIndex = (list.currentIndex + launcher.entries.length - 1) % launcher.entries.length;
-                }
+                Keys.onDownPressed: launcher.moveSelection(1)
+                Keys.onUpPressed: launcher.moveSelection(-1)
                 Keys.onReturnPressed: launcher.activateSelected()
                 Keys.onEnterPressed: launcher.activateSelected()
             }
@@ -151,16 +185,16 @@ Item {
             Layout.fillWidth: true; Layout.fillHeight: true
             visible: !launcher.calculatorMode
             clip: true; spacing: 3; boundsBehavior: Flickable.StopAtBounds
-            model: launcher.entries; currentIndex: 0
+            model: launcher.entries; currentIndex: launcher.selectedIndex
             delegate: Rectangle {
                 id: row
                 required property var modelData
                 required property int index
                 width: list.width; height: 50; radius: 10
-                color: ListView.isCurrentItem || rowHover.hovered ? Theme.card : "transparent"
+                color: launcher.selectedIndex === row.index || rowHover.hovered ? Theme.card : "transparent"
                 Rectangle {
                     width: 3; radius: 2; height: 24; x: 2; anchors.verticalCenter: parent.verticalCenter
-                    color: Theme.accent; visible: row.ListView.isCurrentItem
+                    color: Theme.accent; visible: launcher.selectedIndex === row.index
                 }
                 RowLayout {
                     anchors.fill: parent; anchors.margins: 7; anchors.leftMargin: 12
@@ -183,7 +217,8 @@ Item {
                 }
                 HoverHandler {
                     id: rowHover; cursorShape: Qt.PointingHandCursor
-                    onHoveredChanged: { if (hovered) list.currentIndex = row.index; }
+                    onPointChanged: { if (hovered) launcher.hoverSelection(row.index, point.scenePosition); }
+                    onHoveredChanged: { if (hovered) launcher.hoverSelection(row.index, point.scenePosition); }
                 }
                 TapHandler { onTapped: launcher.activate(row.modelData) }
                 Accessible.role: Accessible.Button

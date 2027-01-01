@@ -385,3 +385,108 @@ không thay thế full adapter hay Wayland test. Không có thay đổi Fedora,
 không cài hay chạy native Island/Noctalia mới; cần binary Qt khớp và
 nghiệm thu session thật trước kích hoạt. Chỉ synthetic content/icon trong
 tests và screenshot, không log nội dung riêng của người dùng.
+
+## Adversarial correctness revision
+
+Base `43b1d606d1a1832992b9619bc7983ca7ddc6574b4326dcdc5c75eb4ae057e485`.
+Năm nhóm độc lập thử làm hỏng Island bằng dữ liệu giả lập, sau đó chạy
+lại bản vá hẹp. Không benchmark hiệu năng mới, không sửa Fedora hoặc
+core Noctalia/KWin, không thêm PanelWindow/daemon.
+
+- **Guard:** hủy start bằng Ctrl+C/SIGTERM phải hủy đúng supervisor đang
+  khởi động; kiểm tra lại session, native unlocked/bar và dependency
+  owner sau hide trước khi báo active. Journal/marker FIFO, symlink,
+  corrupt không được treo rollback; marker đúng generation cho phép
+  fallback hợp tác nếu pidfd signal bị từ chối. Native show phải được
+  xác nhận trước khi dừng Island; giữ giới hạn hồi phục trên IPC.
+- **Notification:** re-sample active ID cùng owner sau fresh gate,
+  không hiển thị text cũ nếu đã đóng/cập nhật trong lúc kiểm tra;
+  ghép ngữ cảnh xác thực title/body để redact explicit credential
+  context, Unicode chuẩn hóa chỉ cho kiểm tra (không sửa text hiển thị).
+  Generation + sequence + fresh baseline chặn packet của worker đã
+  dừng, replay/out-of-order, và duplicate ID kể cả sau local lease.
+  Giữ display TTL/lease độc lập một preview; không lịch sử, log hay IPC
+  nội dung. Không thể quan sát chuyển lock/DND/filter xảy ra hoàn toàn
+  giữa các lần lấy mẫu. Noctalia giữ nguyên native toast/history.
+- **Backend:** wallpaper dùng resolved dark/light và precedence đúng
+  monitor-mode > monitor-base > global-mode > global-base; refresh khi
+  picker visible, revalidate source/output/path trước Apply, `ok` +
+  readback, không áp dụng path cũ hoặc tên nhiều space bị IPC normalize.
+  Native theme preview lấy artwork khớp nguồn, retry lỗi khi reopen,
+  readback configured mode sau setter kể cả lúc reader đang chạy.
+  Empty EOF/exit 0 không phải xác nhận `ok`; phần cứng thiếu vẫn cho
+  mở settings khả dụng, nhưng toggle bị khóa.
+- **Input:** workspace focus UUID, launcher focus DesktopEntry ID.
+  Reorder không đổi mục chọn; target mất thì Enter không thực thi mục
+  khác, chọn lại rõ ràng. Workspace keyboard activity gia hạn entry grace
+  khi ngoài pill, idle vẫn collapse. Escape trong khoảng reveal/morph
+  hủy ngay, tránh callback focus khi page đã ẩn.
+
+| Kiểm thử độc lập, bản vá tương ứng | Kết quả |
+|---|---:|
+| Guard: suite cũ + chaos process/controller | 39/39 + 26/26 |
+| Worker Python/GIO mới | 23/23 |
+| Notification QA độc lập (14 policy/routing/grapheme ngoài suite) | 37/37 |
+| Actual Quickshell fake worker SIGTERM ghi stale stdout, generation/duplicate/lease | 8/8 |
+| Wallpaper mode/precedence/external update/stale commit/readback | 15/15 |
+| Workspace malformed/duplicate/removed topology | 6/6 |
+| Actual backend UI keyboard + device settings, en_US/vi_VN, scale 1.25 | 13/13 mỗi locale |
+| Palette preview retry + native scheme fixtures | 8/8 + 15/15 |
+| Combined wallpaper/palette, empty model, notification interleaving, calculator | 20/20 |
+| Launcher catalog stable ID (synthetic activation handlers) | 8/8 |
+| Actual QtTest 9 tình huống mô phỏng người dùng | 163/163 |
+
+QtTest gồm workspace active 9, idle 4, UUID topology 10, click→Esc
+19, hover/pin 21, keyboard 27×2, notification 23×2 (Việt 420×690).
+Trước bản vá có tái hiện thực tế ở fixture: workspace tự đóng khi vẫn
+ấn phím, Enter chọn nhầm desktop/app khi model đổi, Escape mất trong
+reveal, wallpaper cũ còn Apply được, preview lỗi không retry, native
+IPC empty-ack báo mở thành công, theme configured readback cũ. Guard
+start bị hủy vẫn hide hoặc báo active khi core đổi, journal FIFO treo.
+Các lỗi này được sửa và giữ bản kiểm thử hồi quy.
+
+Mọi kết quả trên là Quickshell offscreen, QtTest và fake CLI/DBus
+cô lập. Không truy cập notification thật, không chạy app/action thật,
+không khẳng định native Wayland/GPU/multi-output. Test socket replacement
+guard mô phỏng socket-kind bằng test-local predicate (inode thực đổi);
+pidfd denial cũng chỉ test shim. Không có thay đổi giao diện notification
+card hay reserve so với revision trước.
+
+### Kiểm thử tích hợp cuối (exact merged production)
+
+Manifest 51 file production, 16 thay đổi so với base trên. SHA-256 của
+danh sách manifest: `dbbf6fa381852f6177bb3bb4ee8a0b6cf95467b0641ebdc305dcab2e98073bcc`.
+Guard: `f7de45a4c5ab71863ae74aa32d039d0651f8fe11eeb6fe6676af80101f6cb027`.
+
+| Test | Kết quả |
+|---|---:|
+| Guard 39 cũ + 26 chaos, tích hợp lại | 65/65 |
+| Python worker GIO + private QML fixture | 23/23 + 16/16 |
+| TTL/lease độc lập, không replay | PASS |
+| State | 87/87 |
+| Backend thường + appearance | 19/19 + 10/10 |
+| Launcher catalog | 8/8 |
+| Backend adversary: wallpaper, workspace, handoff, theme race | 15/15 + 6/6 + 7/7 + 5/5 |
+| Backend UI adversary en_US/vi_VN | 13/13 mỗi locale |
+| Broad QtTest en_US/vi_VN | 145/145 mỗi locale |
+| Picker QtTest en_US/vi_VN | 143/143 mỗi locale |
+| Actual root, software clip, chỉ notification | 30/30, 83 mẫu |
+| Actual root, full software-clip adapter | 120/120, 453 mẫu |
+
+Theme race lần đầu: fixture tiêm **hai** read chậm 1,2s nhưng kiểm tra
+ở 1,7s; log argv xác nhận fresh read đã thực thi. Sửa production bỏ
+pre-commit result khi đang chờ repeat read, sửa fixture đợi readback
+resolved/configured thực với deadline, kiểm tra không xuất lại dark cũ.
+Rerun 5/5, `configured=light, actual=light, stale=false`.
+Root-focused lần đầu dừng ở assertion adapter (fixture thiếu dòng
+binding `wallpaperVisible` mới); cập nhật khớp source rồi pass.
+Giữ log hai lần lỗi ban đầu.
+
+Root software adapter cuối pass toàn bộ 120/120, compact reserve 52,
+surface 1280×673 cố định, input mask/center binding ổn trong 453 mẫu,
+xác nhận history `panel-open`, không action ngoài ý muốn. Focused
+30/30 cũng pass. Không suy rộng thành native compositor: direct
+PanelWindow exit255 vì thiếu backend; runtime vẫn cảnh báo Qt ABI
+build6.12.0 / runtime6.12.1 và revision trước từng segfault full native.
+Cần nghiệm thu thật bằng Quickshell/Qt khớp phiên bản, vẫn giữ native
+bar rollback và không kích hoạt từ cloud. Không benchmark hiệu năng mới.

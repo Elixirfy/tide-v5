@@ -29,7 +29,10 @@ ClippingRectangle {
         revealTimer.stop();
         revealedMode = "";
         if (resting || mode === "osd" || mode === "notification") revealedMode = mode;
-        else revealTimer.restart();
+        else {
+            if (IslandState.panelOpen) shell.forceActiveFocus(Qt.OtherFocusReason);
+            revealTimer.restart();
+        }
     }
     Timer {
         id: revealTimer
@@ -89,6 +92,12 @@ ClippingRectangle {
     onWindowActiveChanged: {
         if (!windowActive && IslandState.panelOpen && !IslandState.pinned && !hover)
             IslandState.show("collapsed");
+    }
+    Shortcut {
+        sequence: "Escape"
+        context: Qt.WindowShortcut
+        enabled: IslandState.panelOpen && shell.revealedMode !== shell.mode
+        onActivated: IslandState.show("collapsed")
     }
     Keys.onEscapePressed: event => {
         IslandState.show("collapsed");

@@ -26,6 +26,12 @@ tests/theme-test.sh /path/to/qs
 tests/scheme-test.sh /path/to/qs
 tests/run-notifications.sh
 tests/run-notification-expiry.sh
+python3 tests/test_chaos.py
+QS_BIN=qs tests/run-adversary-backends.sh /tmp/island-backend-adversary
+QS_BIN=qs tests/run-adversary-ui.sh /tmp/island-ui-adversary
+tests/palette-retry-test.sh "${QS_BIN:-qs}"
+tests/run-launcher-catalog.sh
+tests/run-adversarial-input.sh /tmp/island-input-adversary
 ISLAND_PREVIEW_QML=optimization-regression.qml tests/input/render-preview.sh . /tmp/island-optimization
 node tests/calculator-test.cjs
 ISLAND_PREVIEW_LOCALE=en_US.UTF-8 tests/run-input.sh

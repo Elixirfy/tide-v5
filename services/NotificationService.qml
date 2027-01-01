@@ -10,6 +10,10 @@ Scope {
     property bool safeToShow: false
     property int retryDelay: 5000
     property real activePreviewId: 0
+    property real lastArrivalId: 0
+    property int workerGeneration: 0
+    property real lastSequence: 0
+    property bool baselineReady: false
     signal arrived(string app, string title, string body, string desktopEntry, string verifiedIcon)
     signal unsafe()
     signal previewClosed()
@@ -36,6 +40,8 @@ Scope {
 
     function invalidate(knownAvailable: bool): void {
         const wasSafe = safeToShow;
+        baselineReady = false;
+        lastArrivalId = 0;
         available = knownAvailable;
         safeToShow = false;
         clearLease();
@@ -47,27 +53,45 @@ Scope {
         if (line.length > 8192) { invalidate(false); return; }
         let packet;
         try { packet = JSON.parse(line); } catch (_) { invalidate(false); return; }
-        if (!packet || typeof packet.available !== "boolean" || typeof packet.safeToShow !== "boolean"
-            || !Array.isArray(packet.arrivals) || packet.arrivals.length > 5
-            || (packet.clearPreview !== undefined && typeof packet.clearPreview !== "boolean")
-            || (packet.activePreview !== undefined && packet.activePreview !== null && !validId(packet.activePreview))) {
+        if (!packet || !Number.isInteger(packet.generation) || packet.generation <= 0
+            || !Number.isSafeInteger(packet.sequence) || packet.sequence <= 0) {
             invalidate(false);
             return;
         }
-        if (!packet.available || !packet.safeToShow) {
+        // Reject queued packets from a stopped helper and replay/out-of-order delivery.
+        if (packet.generation !== workerGeneration || packet.sequence <= lastSequence) return;
+        lastSequence = packet.sequence;
+        if (typeof packet.available !== "boolean" || typeof packet.safeToShow !== "boolean"
+            || typeof packet.baselineReady !== "boolean"
+            || !Array.isArray(packet.arrivals) || packet.arrivals.length > 5
+            || typeof packet.clearPreview !== "boolean"
+            || (packet.activePreview !== null && !validId(packet.activePreview))) {
+            invalidate(false);
+            return;
+        }
+        if (!packet.available || !packet.safeToShow || !packet.baselineReady) {
             invalidate(packet.available);
             return;
+        }
+        if (!baselineReady) {
+            if (packet.arrivals.length || packet.activePreview !== null) {
+                invalidate(packet.available);
+                return;
+            }
+            baselineReady = true;
         }
         available = true;
         safeToShow = true;
         retryDelay = 5000;
         const replacement = packet.arrivals.length === 1 && validId(packet.arrivals[0]?.id)
             && packet.arrivals[0].id === packet.activePreview;
-        if (!replacement && (packet.clearPreview === true || (packet.activePreview === null && activePreviewId > 0)))
+        if (!replacement && (packet.clearPreview || packet.activePreview === null)) {
             clearLease();
-        if (packet.activePreview !== undefined && packet.activePreview !== null) {
-            if (packet.activePreview === activePreviewId) lease.restart();
-            else if (!packet.arrivals.some(entry => entry && entry.id === packet.activePreview)) {
+            lastArrivalId = 0;
+        }
+        if (packet.activePreview !== null) {
+            if (packet.activePreview === activePreviewId && packet.arrivals.length === 0) lease.restart();
+            else if (packet.activePreview !== activePreviewId && !replacement) {
                 clearLease(); return;
             }
         }
@@ -81,6 +105,11 @@ Scope {
                 if (!validId(entry.id) || entry.id !== packet.activePreview || packet.arrivals.length !== 1) {
                     invalidate(false); return;
                 }
+                if (lastArrivalId === entry.id) {
+                    if (packet.clearPreview) invalidate(false);
+                    return;
+                }
+                lastArrivalId = entry.id;
                 activePreviewId = entry.id;
                 lease.restart();
                 desktop = desktopToken(entry.desktopEntry);
@@ -93,7 +122,8 @@ Scope {
                     body = entry.body;
                 }
             } else {
-                // Legacy/app-only packets never carry rich text.
+                if (packet.activePreview !== null) { invalidate(false); return; }
+                // Versioned app-only packets do not carry rich text.
                 clearLease();
             }
             arrived(app, title, body, desktop, icon);
@@ -106,15 +136,24 @@ Scope {
         onTriggered: service.clearLease()
     }
 
+    function advanceGeneration(): void {
+        workerGeneration = workerGeneration >= 2147483647 ? 1 : workerGeneration + 1;
+        lastSequence = 0;
+        lastArrivalId = 0;
+        baselineReady = false;
+    }
     function start(): void {
         if (!enabled || worker.running) return;
+        advanceGeneration();
         invalidate(false);
+        worker.command = ["/usr/bin/python3", decodeURIComponent(String(Qt.resolvedUrl("notification_probe.py")).replace(/^file:\/\//, "")), String(workerGeneration)];
         worker.running = true;
     }
     onEnabledChanged: {
         if (enabled) start();
         else {
             restart.stop();
+            advanceGeneration();
             worker.running = false;
             invalidate(false);
         }
@@ -123,7 +162,6 @@ Scope {
 
     Process {
         id: worker
-        command: ["/usr/bin/python3", decodeURIComponent(String(Qt.resolvedUrl("notification_probe.py")).replace(/^file:\/\//, ""))]
         stdout: SplitParser { onRead: line => service.acceptPacket(line) }
         // Do not print raw subprocess errors or any notification data.
         stderr: SplitParser { onRead: _line => {} }

@@ -29,11 +29,15 @@ every document:
   OSD/notification, release focus when closed. Theme/wallpaper keyboard
   and scroll selection only previews; Enter/Apply commits, Esc/back
   cancels. Noctalia is the real source of truth, including external
-  wallpaper/theme changes. Follow system locale and live palette.
+  wallpaper/theme changes. Retain selected workspace/app stable IDs across
+  catalog changes; a removed target is not another target. Escape works during
+  morph as well as after reveal. Follow system locale and live palette.
 - Managed bar transfer uses `scripts/tide-island`: never hide the native
   bar before verified owned readiness, never stop a working Island before
   native restoration is confirmed, never auto-restart core services.
-  Stop/rollback before updating the active checkout; recheck compatibility
+  Cancel interrupted startup, revalidate after native hide, reject stale or
+  corrupt journals without signaling unrelated PIDs. Stop/rollback before
+  updating the active checkout; recheck compatibility
   and start only on explicit user action.
 - Optimize redundant queries, sorting and model writes without sacrificing
   image quality, interaction, prewarm, locale, live palette or safety.
@@ -42,8 +46,8 @@ every document:
   label, no invented sender/attachment, show bounded native summary/body
   as PlainText only behind verified gates. Keep only current content;
   no history, logs, status IPC or automatic links/actions. Release
-  preview on native withdrawal/replacement, unsafe/stale lease,
-  expiry, dismissal or explicit page.
+  preview on native withdrawal/replacement, unsafe/stale lease, expiry,
+  dismissal or explicit page. Reject pre-baseline/replayed helper packets.
 - No separate notification server, polkit agent or Hyprland-specific
   backend. Noctalia remains functional, including the existing Floating
   Wallhaven panel. Do not change or disable Tide/Accordion in development.

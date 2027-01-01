@@ -95,7 +95,9 @@ class Tests(unittest.TestCase):
         read=[]
         original=b.snapshot.read_string
         b.snapshot.read_string=lambda item,key: (read.append(key),original(item,key))[1]
-        self.assertEqual(w.tick(0)['arrivals'], [])
+        baseline = w.tick(0)
+        self.assertEqual(baseline['arrivals'], [])
+        self.assertTrue(baseline['baselineReady'])
         self.assertEqual(read, [])
         for t in range(1, 5):
             self.assertEqual(w.tick(t)['arrivals'], [])
@@ -111,6 +113,34 @@ class Tests(unittest.TestCase):
         self.assertEqual(b.gates,3)
         self.assertEqual(set(w.baseline), {1,2,3})
         self.assertFalse(hasattr(w, 'body'))
+
+    def test_arrival_closes_during_gate(self):
+        class RaceBackend(Backend):
+            def gate(self):
+                result = super().gate()
+                if self.gates == 2:
+                    self.snapshot = snap(row(1), row(3, title='Later arrival'))
+                return result
+        b=RaceBackend(); w=n.Watcher(b); w.tick(0)
+        b.snapshot=snap(row(1),row(2,body='Old synthetic body'))
+        packet=w.tick(1)
+        self.assertEqual(packet['arrivals'],[])
+        self.assertIsNone(packet['activePreview'])
+        self.assertEqual(w.tick(2)['arrivals'][0]['id'],3)
+
+    def test_arrival_replaced_during_gate(self):
+        class RaceBackend(Backend):
+            def gate(self):
+                result = super().gate()
+                if self.gates == 2:
+                    self.snapshot = snap(row(1),row(2,title='Verification',body='code 123456'))
+                return result
+        b=RaceBackend(); w=n.Watcher(b); w.tick(0)
+        b.snapshot=snap(row(1),row(2,body='Old synthetic body'))
+        packet=w.tick(1)
+        self.assertEqual(packet['arrivals'][0]['id'],2)
+        self.assertEqual((packet['arrivals'][0]['title'],packet['arrivals'][0]['body']),('',''))
+        self.assertNotIn('Old synthetic body',repr(packet))
 
     def test_close_and_no_heartbeat_replay(self):
         b=Backend(); w=n.Watcher(b); w.tick(0)
@@ -159,6 +189,17 @@ class Tests(unittest.TestCase):
         with patch.object(n, 'call_noctalia', side_effect=[STATUS, 'off', CONFIG]):
             self.assertEqual(backend.gate(), (False,False,False))
             self.assertIsNone(backend.identity)
+
+    def test_busctl_fallback_bus_epoch(self):
+        backend = n.LocalBus()
+        owner = '{"type":"s","data":[":1.123"]}'
+        first = '{"type":"s","data":["' + 'a'*32 + '"]}'
+        second = '{"type":"s","data":["' + 'b'*32 + '"]}'
+        with patch.object(n, 'Gio', None), patch.object(n, 'command', side_effect=[first, owner, second, owner]):
+            self.assertEqual(backend.resolve_owner(), ':1.123')
+            self.assertEqual(backend.connection_epoch, 1)
+            self.assertEqual(backend.resolve_owner(), ':1.123')
+            self.assertEqual(backend.connection_epoch, 2)
 
     def test_same_owner_new_connection_epoch(self):
         b=Backend(); b.identity=(1,':1.123'); w=n.Watcher(b); w.tick(0)
@@ -217,6 +258,8 @@ class Tests(unittest.TestCase):
         text=n.sanitize_text(value,180)
         self.assertEqual(text,'Chào bạn 👩‍💻 <custom> &lt;tag&gt; https://example.invalid/inert')
         self.assertEqual(n.sanitize_text('á'*190,180),'á'*179+'…')
+        self.assertEqual(n.sanitize_text('ab🇻🇳cd',4),'ab…')
+        self.assertEqual(n.sanitize_text('ab👍🏽cd',4),'ab…')
         self.assertIsNone(n.sanitize_text('x'*4097,180))
         self.assertIsNone(n.sanitize_text(12,180))
         preview=snap(row(1,title='<Dev>',body='Literal <custom> &lt;b&gt;')).preview(1,True)
@@ -237,6 +280,11 @@ class Tests(unittest.TestCase):
         for text in ['Verification code: 123456', 'Verification\ncode: 123456', 'Mã đăng nhập của bạn: 123456',
                      '123456 ' + 'padding '*30 + ' verification code']:
             preview=snap(row(1,body=text)).preview(1,True)
+            self.assertEqual((preview['title'],preview['body']),('',''))
+        for title,body in [('Verification','code 123456'),('Mã','xác minh 123456'),
+                           ('Verifi\u200dcation','code 123456'),('Ｖｅｒｉｆｉｃａｔｉｏｎ ｃｏｄｅ','123456'),
+                           ('One-time passcode','123456')]:
+            preview=snap(row(1,title=title,body=body)).preview(1,True)
             self.assertEqual((preview['title'],preview['body']),('',''))
         ordinary='Meet at 12:30, room 204; 2FA settings discussion. The verification codebase supports 204 tests.'
         self.assertEqual(snap(row(1,body=ordinary)).preview(1,True)['body'],ordinary)

@@ -15,6 +15,7 @@ import xml.etree.ElementTree as ElementTree
 import json
 import re
 import subprocess
+import sys
 import time
 import tomllib
 import unicodedata
@@ -33,7 +34,7 @@ MAX_RESPONSE = 2_000_000
 BUS = 'org.freedesktop.Notifications'
 BUS_CMD = ['busctl', '--user', '--timeout=1s', '--auto-start=no', '--json=short', 'call']
 SECRET_APP = re.compile(r'(?i)(polkit|keyring|secret.service|password|passkey|authenticat|bitwarden|keepass|1password|kwallet|pinentry)')
-SECRET_CONTENT = re.compile(r'(?i)(?<!\w)(?:one[- ]time (?:password|code)|verification code|security code|authentication code|sign[- ]in code|login code|(?:2fa|mfa|otp) code|password reset|mã (?:xác thực|xác minh|bảo mật|đăng nhập|otp)|mật khẩu dùng một lần)(?!\w)')
+SECRET_CONTENT = re.compile(r'(?i)(?<!\w)(?:one[- ]time (?:password|code|passcode)|(?:verification|security|authentication|sign[- ]in|login|2fa|mfa|otp) (?:code|passcode)|password reset|mã (?:xác thực|xác minh|bảo mật|đăng nhập|otp)|mật khẩu dùng một lần)(?!\w)')
 DESKTOP_ID = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._+-]{0,119}$')
 UNIQUE_OWNER = re.compile(r'^:[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+$')
 TITLE_LIMIT = 80
@@ -189,9 +190,16 @@ def truncate_text(text, limit):
     if len(text) <= limit:
         return text
     cut = limit - 1
-    while cut > 0 and ((unicodedata.category(text[cut]).startswith('M') or text[cut] in ('\u200c', '\u200d'))
+    while cut > 0 and ((unicodedata.category(text[cut]).startswith('M') or text[cut] in ('\u200c', '\u200d')
+                        or 0x1F3FB <= ord(text[cut]) <= 0x1F3FF)
                        or text[cut - 1] in ('\u200c', '\u200d')):
         cut -= 1
+    if cut > 0 and 0x1F1E6 <= ord(text[cut]) <= 0x1F1FF:
+        start = cut
+        while start > 0 and 0x1F1E6 <= ord(text[start - 1]) <= 0x1F1FF:
+            start -= 1
+        if (cut - start) % 2:
+            cut -= 1
     return text[:cut].rstrip() + '…'
 
 
@@ -222,7 +230,9 @@ class ActiveSnapshot:
         body = normalize_text(raw_body)
         if title is None or body is None:
             return result
-        if SECRET_CONTENT.search(title) or SECRET_CONTENT.search(body):
+        auth_text = unicodedata.normalize('NFKC', title + ' ' + body).casefold()
+        auth_text = ''.join(c for c in auth_text if unicodedata.category(c) != 'Cf')
+        if SECRET_CONTENT.search(auth_text):
             return result
         result.update(title=truncate_text(title, TITLE_LIMIT), body=truncate_text(body, BODY_LIMIT))
         return result
@@ -285,6 +295,7 @@ class LocalBus:
         self.connection = None
         self.owner = None
         self.connection_epoch = 0
+        self.bus_id = None
 
     def connection_ready(self):
         if self.connection is None or self.connection.is_closed():
@@ -295,8 +306,15 @@ class LocalBus:
     def resolve_owner(self):
         try:
             if Gio is None:
-                text = command(BUS_CMD + ['org.freedesktop.DBus', '/org/freedesktop/DBus',
-                              'org.freedesktop.DBus', 'GetNameOwner', 's', BUS])
+                dbus = BUS_CMD + ['org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus']
+                ids = extract_data(json.loads(command(dbus + ['GetId'])), 's')
+                bus_id = ids[0] if isinstance(ids, list) and len(ids) == 1 else None
+                if not isinstance(bus_id, str) or not re.fullmatch(r'[0-9a-fA-F]{32}', bus_id):
+                    return None
+                if bus_id != self.bus_id:
+                    self.bus_id = bus_id
+                    self.connection_epoch += 1
+                text = command(dbus + ['GetNameOwner', 's', BUS])
                 values = extract_data(json.loads(text), 's')
                 owner = values[0] if isinstance(values, list) and len(values) == 1 else None
             else:
@@ -474,7 +492,8 @@ class Watcher:
     def packet(self, preview=None):
         result = {'available': self.available, 'safeToShow': self.safe,
                   'arrivals': [preview] if preview else [],
-                  'activePreview': self.banner_id, 'clearPreview': self.clear_pending}
+                  'activePreview': self.banner_id, 'clearPreview': self.clear_pending,
+                  'baselineReady': self.safe and self.baseline is not None}
         self.clear_pending = False
         return result
 
@@ -504,7 +523,17 @@ class Watcher:
             return self.packet()
         if not self.check_gate(now) or self.baseline is None:
             return self.packet()
-        preview = snapshot.preview(eligible[-1], self.show_app)
+        # Re-read the same pinned owner after the gate; the original candidate
+        # may have closed or changed while status/filter IPC was in flight.
+        confirmed = self.backend.sample()
+        if confirmed is None:
+            self.clear(now, False)
+            return self.packet()
+        if self.banner_id is not None:
+            active = confirmed.preview(self.banner_id, self.show_app)
+            if active is None or fingerprint(active) != self.banner_fingerprint:
+                self.clear_preview()
+        preview = confirmed.preview(eligible[-1], self.show_app)
         if preview is None:
             return self.packet()
         self.banner_id = preview['id']
@@ -517,6 +546,12 @@ class Watcher:
 
 
 def main():
+    if len(sys.argv) != 2 or not sys.argv[1].isdigit():
+        return
+    generation = int(sys.argv[1])
+    if not 0 < generation <= 2147483647:
+        return
+    sequence = 0
     watcher = Watcher(Noctalia())
     last_state = None
     # One persistent, non-networked process; GIO keeps one D-Bus connection
@@ -525,8 +560,10 @@ def main():
     while True:
         started = time.monotonic()
         packet = watcher.tick(started)
-        state = (packet['available'], packet['safeToShow'])
+        state = (packet['available'], packet['safeToShow'], packet['baselineReady'])
         if state != last_state or packet['arrivals'] or packet['clearPreview'] or packet['activePreview'] is not None:
+            sequence += 1
+            packet.update(generation=generation, sequence=sequence)
             print(json.dumps(packet, ensure_ascii=False, separators=(',', ':')), flush=True)
             last_state = state
         del packet

@@ -59,6 +59,9 @@ if name == "noctalia-kwe":
         if state["bad_bar"]:
             print("not valid TOML [")
         else:
+            if state.get("bar_text") is not None:
+                print(state["bar_text"])
+                raise SystemExit(0)
             print('order=["main"]\n[main]\nenabled=true')
             print("auto_hide="+str(state["auto_hide"]).lower()+"\nsmart_auto_hide="+str(state["smart_auto_hide"]).lower())
             if state["monitor_override"]:
@@ -69,13 +72,18 @@ if name == "noctalia-kwe":
         def count_status(s):
             s["status_reads"] += 1
             if s["lock_on_status"] == s["status_reads"]: s["locked"] = True
+            if s.get("lock_after_hide") and "hide" in s["events"]:
+                s["locked"] = True
+            if s.get("native_restart_after_hide") and "hide" in s["events"]:
+                s.update(native_online=True, bar=True)
+
         state = transaction(count_status)
         if not state["native_online"]:
             raise SystemExit(1)
         if state["bad_status"]:
             print('{"barVisible":"true"}')
         else:
-            emit({"barVisible": state["bar"], "locked": state["locked"]})
+            emit({"barVisible": state["bar"], "locked": state["locked"], **state.get("native_status_override",{})})
     elif args == ["msg", "bar-show"]:
         event("show-attempt")
         if not state["native_online"] or state["show_fail"]:
@@ -129,10 +137,14 @@ elif name == "qs":
             raise SystemExit(1)
         if state["missing_ipc"] or time.monotonic() - state["start_time"] < state["ready_delay"]:
             raise SystemExit(1)
-        event("island-status")
+        def record_health(s):
+            if "hide" in s["events"] and s.get("mutate_on_post_hide_health"):
+                s.update(s.pop("mutate_on_post_hide_health"))
+                s["events"].append("adversary-post-hide")
+        state=event("island-status",record_health)
         emit({"protocol": state["protocol"], "ready": True, "outputs": state["outputs"], "screen": "DP-fixture",
               "noctalia": True, "surface": {"width": 1280, "height": 673}, "pill": {"x": 590, "y": 8, "width": 100, "height": 32},
-              "reservedTop": 52, "workspace": 1, "workspaces": 2})
+              "reservedTop": 52, "workspace": 1, "workspaces": 2, **state.get("status_override",{})})
     elif args[:3] == ["--no-color", "--no-duplicate", "-p"]:
         if alive(state["child"]):
             raise SystemExit(1)

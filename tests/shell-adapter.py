@@ -25,11 +25,13 @@ replace_once("""    NoctaliaBridge {
         outputName: panel.output?.name || ""
         statusVisible: IslandState.baseMode === "controlCenter" || IslandState.baseMode === "theme"
         schemeVisible: IslandState.baseMode === "theme"
+        wallpaperVisible: IslandState.baseMode === "wallpaper"
     }""", """    NoctaliaBridge {
         id: noctalia
         outputName: panel.output?.name || ""
         statusVisible: IslandState.baseMode === "controlCenter" || IslandState.baseMode === "theme"
         schemeVisible: IslandState.baseMode === "theme"
+        wallpaperVisible: IslandState.baseMode === "wallpaper"
         onOpened: target => root.bridgeCalls = root.bridgeCalls.concat([target])
     }""")
 replace_once('    IpcHandler {\n        target: "island"', '    IpcHandler {\n        id: api\n        target: "island"')

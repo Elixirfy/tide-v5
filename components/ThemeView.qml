@@ -83,6 +83,8 @@ FocusScope {
     }
     function wallpaperFor(item): string {
         if (item?.source !== "wallpaper") return "";
+        // Live bridge obtains this from the same authoritative palette snapshot.
+        if (control?.themeWallpaperUrl !== undefined) return control.themeWallpaperUrl;
         const activePath = control?.wallpaperCurrent || "";
         return (control?.wallpapers || []).find(entry => entry.path === activePath)?.url || "";
     }

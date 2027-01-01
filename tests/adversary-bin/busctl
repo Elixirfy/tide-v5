@@ -1,0 +1,98 @@
+#!/usr/bin/python3
+"""File-backed stand-in for busctl, used ONLY in offscreen backend tests.
+
+This is not D-Bus; it lets the real QML service exercise Process, JSON parsing,
+signal-driven refresh, and asynchronous command handling in restricted CI.
+"""
+import fcntl, json, os, sys, time
+from pathlib import Path
+
+if os.environ.get("ISLAND_HARDWARE_ADVERSARY") != "1" or not os.environ.get("ISLAND_FIXTURE_STATE"):
+    raise SystemExit(2)
+path = Path(os.environ["ISLAND_FIXTURE_STATE"])
+args = sys.argv[1:]
+
+def transaction(mutate=None):
+    with path.open("r+") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        state = json.load(f)
+        if mutate:
+            mutate(state)
+            state["serial"] += 1
+            f.seek(0)
+            json.dump(state, f)
+            f.truncate()
+        return state
+
+def update(event, callback):
+    def mutate(state):
+        state["member"] = event
+        callback(state)
+    return transaction(mutate)
+
+if "monitor" in args:
+    state = transaction()
+    previous = state["serial"]
+    while True:
+        state = transaction()
+        if state["serial"] != previous:
+            previous = state["serial"]
+            print(json.dumps({"type":"signal","member":state["member"]}), flush=True)
+        time.sleep(0.025)
+elif "call" in args and "GetAll" in args and "org.kde.KWin.NightLight" in args:
+    state = transaction()
+    print(json.dumps({"type":"a{sv}","data":[{
+        "available":{"type":"b","data":True},
+        "enabled":{"type":"b","data":True},
+        "running":{"type":"b","data":state["nightRunning"]},
+        "currentTemperature":{"type":"u","data":4500 if state["nightRunning"] else 6500}
+    }]}))
+elif "shortcutNames" in args:
+    print(json.dumps({"type":"as","data":[["Toggle Night Color"]]}))
+elif "introspect" in args and "org.kde.kglobalaccel.Component" in args:
+    print(".invokeShortcut method ss - -")
+elif "invokeShortcut" in args:
+    assert args[-3:] == ["ss","Toggle Night Color","default"], args
+    update("nightLightChanged", lambda s: s.update(nightRunning=not s["nightRunning"]))
+elif "call" in args and "GetAll" in args:
+    state = transaction()
+    if not state["owner"]:
+        raise SystemExit(1)
+    mode=state.get("response","valid")
+    if mode=="empty": sys.exit(0)
+    if mode=="garbage": print("not-json");sys.exit(0)
+    if mode=="timeout": time.sleep(.45);sys.exit(124)
+    if mode=="duplicate": state["desktops"]=[[0,"desk-1","One"],[1,"desk-1","Duplicate"]]
+    print(json.dumps({"type":"a{sv}","data":[{
+        "desktops":{"type":"a(uss)","data":state["desktops"]},
+        "current":{"type":"s","data":state["current"]}
+    }]}))
+elif "set-property" in args:
+    target = args[-1]
+    time.sleep(0.09)  # model a real asynchronous request
+    def change(state):
+        if not state["owner"] or target not in [row[1] for row in state["desktops"]]:
+            raise SystemExit(1)
+        state["current"] = target
+    update("currentChanged", change)
+elif args[0] == "--fixture-response":
+    update("PropertiesChanged", lambda s: s.update(response=args[1]))
+elif args[0] == "--fixture-remove-first":
+    def first(s):
+        s["desktops"].pop(0)
+        s["current"]="desk-2"
+        for i,row in enumerate(s["desktops"]): row[0]=i
+    update("desktopRemoved", first)
+elif args[0] == "--fixture-current":
+    update("currentChanged", lambda s: s.update(current=args[1]))
+elif args[0] == "--fixture-owner":
+    update("NameOwnerChanged", lambda s: s.update(owner=args[1] == "yes"))
+elif args[0] == "--fixture-rename":
+    update("desktopDataChanged", lambda s: s["desktops"][1].__setitem__(2, args[1]))
+elif args[0] == "--fixture-add":
+    update("desktopCreated", lambda s: s["desktops"].append([3,"desk-4","Desktop 4"]))
+elif args[0] == "--fixture-remove":
+    update("desktopRemoved", lambda s: s["desktops"].pop())
+else:
+    print("fixture: unrecognized busctl invocation", args, file=sys.stderr)
+    raise SystemExit(2)

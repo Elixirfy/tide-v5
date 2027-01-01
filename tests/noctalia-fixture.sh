@@ -8,6 +8,6 @@ case "${1:-} ${2:-}" in
   'msg theme-mode-get') printf 'dark\n' ;;
   'msg config-get') [[ ${3:-} != theme.mode ]] || printf 'dark\n' ;;
   'msg wallpaper-get') ;;
-  'msg panel-toggle'|'msg panel-open'|'msg settings-open') ;;
+  'msg panel-toggle'|'msg panel-open'|'msg settings-open') printf 'ok\n' ;;
   *) exit 1 ;;
 esac

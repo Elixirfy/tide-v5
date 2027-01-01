@@ -473,12 +473,13 @@ class Runtime:
 
     def load(self):
         try:
-            fd = os.open(self.state_path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
+            fd = os.open(self.state_path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK)
             with os.fdopen(fd, "rb") as file:
                 info = os.fstat(file.fileno())
                 required(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and not info.st_mode & 0o077,
                          "Unsafe supervisor journal")
                 raw = file.read(32 * 1024 + 1)
+            required(len(raw) <= 32 * 1024, "Malformed supervisor journal; use rollback")
             data = json_value(raw)
             required(isinstance(data, dict) and data.get("schema") == 1 and
                      isinstance(data.get("generation"), str) and re.fullmatch(r"[0-9a-f]{32}", data["generation"])
@@ -499,12 +500,27 @@ class Runtime:
             temporary.unlink(missing_ok=True)
 
     def rollback_requested(self, generation):
-        return (self.path / f"rollback.{generation}").is_file()
+        try:
+            fd = os.open(self.path / f"rollback.{generation}",
+                         os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK)
+            try:
+                info = os.fstat(fd)
+                return (stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
+                        and not info.st_mode & 0o077 and info.st_size == 0)
+            finally:
+                os.close(fd)
+        except OSError:
+            return False
 
     def request_rollback(self, generation):
         marker = self.path / f"rollback.{generation}"
-        fd = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_CLOEXEC | os.O_NOFOLLOW, 0o600)
-        os.close(fd)
+        temporary = self.path / f"rollback.{generation}.{secrets.token_hex(8)}.tmp"
+        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+        try:
+            os.close(fd)
+            os.replace(temporary, marker)
+        finally:
+            temporary.unlink(missing_ok=True)
 
     def clear_rollback(self, generation):
         (self.path / f"rollback.{generation}").unlink(missing_ok=True)
@@ -549,7 +565,10 @@ def set_bar(visible, force_command=False):
     confirmations = 0
     while time.monotonic() < deadline:
         try:
-            if native_status(require_locked=not visible)["barVisible"] is visible:
+            status = native_status(require_locked=not visible)
+            if not visible and status["locked"]:
+                return False
+            if status["barVisible"] is visible:
                 confirmations += 1
                 if not force_command or confirmations >= 2:
                     return True
@@ -577,7 +596,7 @@ def guarded_hide(rt, data, wake_r, wake_w):
         try:
             allowed = os.read(gate_r, 1) == b"G"
             os.close(gate_r)
-            ok = allowed and set_bar(False)
+            ok = allowed and rt.session_alive() and not rt.rollback_requested(data["generation"]) and set_bar(False)
         except (Failure, OSError):
             ok = False
         os._exit(0 if ok else 1)
@@ -692,6 +711,9 @@ def supervised(config, rt, generation):
             nonlocal stopped
             stopped = True
 
+        def stop_requested():
+            return stopped or rt.rollback_requested(generation)
+
         signal.signal(signal.SIGTERM, stop_signal)
         signal.signal(signal.SIGINT, stop_signal)
         sentinel = None
@@ -703,7 +725,7 @@ def supervised(config, rt, generation):
         revalidate = None
         try:
             kwin, dependencies = preflight(config)
-            required(not stopped, "Activation canceled")
+            required(not stop_requested(), "Activation canceled")
             read_fd, write_fd = os.pipe2(os.O_CLOEXEC)
             sentinel = os.fork()
             if sentinel == 0:
@@ -724,7 +746,7 @@ def supervised(config, rt, generation):
                 os.close(gate_r); gate_r = None
                 pending = capture_child(child, data, pending=True)
                 set_state(rt, data, "starting", "Owned Island launch pending", child=pending, launch_pending=True)
-                required(owned_child(data) and sentinel_alive(sentinel) and not stopped, "Island launch canceled")
+                required(owned_child(data) and sentinel_alive(sentinel) and not stop_requested(), "Island launch canceled")
                 os.write(gate_w, b"G")
             finally:
                 if gate_r is not None: os.close(gate_r)
@@ -734,7 +756,7 @@ def supervised(config, rt, generation):
             required(owned_child(data), "Island launch identity could not be verified")
             deadline = time.monotonic() + START_TIMEOUT
             while True:
-                required(not stopped and owned_child(data) and sentinel_alive(sentinel), "Island or recovery sentinel exited before readiness")
+                required(not stop_requested() and owned_child(data) and sentinel_alive(sentinel), "Island or recovery sentinel exited before readiness")
                 try:
                     health(record)
                     break
@@ -743,14 +765,21 @@ def supervised(config, rt, generation):
                     time.sleep(.2)
             bar_config()
             native = native_status()
-            required(not stopped and sentinel_alive(sentinel) and native["barVisible"] and not native["locked"], "Native state or recovery sentinel changed during startup")
+            required(rt.session_alive(), "Wayland session changed during startup")
+            required(not stop_requested() and sentinel_alive(sentinel) and native["barVisible"] and not native["locked"], "Native state or recovery sentinel changed during startup")
             required(kwin_owner() == kwin[0] and dependency_snapshot(kwin) == dependencies,
                      "Dependency changed during startup")
             # Journal before bar-hide: a crash in the hide request still restores.
             set_state(rt, data, "starting", "Transferring visible bar", restore=True, transfer_pending=True)
             required(guarded_hide(rt, data, wake_r, wake_w), "Native bar hide was not confirmed")
             health(record)
-            required(not stopped and sentinel_alive(sentinel), "Activation canceled or recovery sentinel exited")
+            bar_config()
+            required(kwin_owner() == kwin[0] and dependency_snapshot(kwin) == dependencies,
+                     "Dependency changed during bar transfer")
+            native = native_status()
+            required(rt.session_alive() and not native["barVisible"] and not native["locked"],
+                     "Native state or Wayland session changed during bar transfer")
+            required(not stop_requested() and sentinel_alive(sentinel) and owned_child(data), "Activation canceled or recovery sentinel exited")
             set_state(rt, data, "active", "Island ready; native bar hidden", sentinel=process_record(sentinel), transfer_pending=False, hide_worker=None)
             waiter = select.poll()
             waiter.register(wake_r, select.POLLIN)
@@ -766,9 +795,9 @@ def supervised(config, rt, generation):
                 pass
             until_validate = time.monotonic() + VALIDATE_INTERVAL
             reason = "Explicit stop requested"
-            while not stopped:
+            while not stop_requested():
                 waiter.poll(round(HEALTH_INTERVAL * 1000))
-                if stopped:
+                if stop_requested():
                     break
                 required(rt.session_alive(), "Wayland session ended")
                 required(journal_intact(rt, data), "Supervisor journal disappeared or changed")
@@ -788,7 +817,7 @@ def supervised(config, rt, generation):
                         health(record)
                         break
                     except Failure:
-                        if attempt or stopped:
+                        if attempt or stop_requested():
                             raise
                         waiter.poll(1000)
                 if time.monotonic() >= until_validate:
@@ -846,10 +875,18 @@ def show_status(rt):
 
 def request_stop(rt, data, force_show=False):
     if data and owned_guard(data):
+        marker_ready = False
         if force_show:
-            rt.request_rollback(data["generation"])
-        signal_owned(data["guard"], signal.SIGTERM)
-        deadline = time.monotonic() + 8
+            try:
+                rt.request_rollback(data["generation"])
+            except OSError:
+                pass
+            marker_ready = rt.rollback_requested(data["generation"])
+        delivered = signal_owned(data["guard"], signal.SIGTERM)
+        if not delivered and not marker_ready:
+            print("Owned supervisor signal not confirmed; use rollback or native bar-show", file=sys.stderr)
+            return False
+        deadline = time.monotonic() + (8 if delivered else HEALTH_INTERVAL + 5)
         while time.monotonic() < deadline:
             latest = rt.load()
             if latest and latest.get("generation") == data["generation"] and latest.get("phase") == "fallback" and not latest["restore"]:
@@ -883,25 +920,85 @@ def start(config, rt):
         return True
     required(request_stop(rt, previous), "Prior recovery is incomplete; run rollback")
     generation = secrets.token_hex(16)
-    proc = subprocess.Popen([sys.executable, str(SCRIPT), "--config", str(config), "_supervise", generation],
-                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                            start_new_session=True, close_fds=True)
-    deadline = time.monotonic() + 30
-    while time.monotonic() < deadline:
-        data = rt.load()
-        if data and data.get("generation") == generation:
-            phase = data.get("phase")
-            if phase == "active" and owned_guard(data):
-                print(data["reason"])
-                return True
-            if phase in {"fallback", "recovering"}:
-                print(data.get("reason", "Activation failed"), file=sys.stderr)
+    canceled = False
+
+    def cancel_start(*_):
+        nonlocal canceled
+        canceled = True
+
+    previous_int = signal.signal(signal.SIGINT, cancel_start)
+    previous_term = signal.signal(signal.SIGTERM, cancel_start)
+    proc = None
+    pidfd = None
+    try:
+        if canceled:
+            return False
+        proc = subprocess.Popen([sys.executable, str(SCRIPT), "--config", str(config), "_supervise", generation],
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                start_new_session=True, close_fds=True)
+        try:
+            pidfd = os.pidfd_open(proc.pid)
+        except OSError:
+            pass
+        deadline = time.monotonic() + 30
+        frontend_error = None
+        while not canceled and time.monotonic() < deadline:
+            try:
+                data = rt.load()
+            except (Failure, OSError) as error:
+                frontend_error = str(error)
+                break
+            if data and data.get("generation") == generation:
+                phase = data.get("phase")
+                if phase == "active" and owned_guard(data) and not canceled:
+                    print(data["reason"])
+                    return True
+                if phase in {"fallback", "recovering"}:
+                    print(data.get("reason", "Activation failed"), file=sys.stderr)
+                    return False
+            if proc.poll() is not None:
+                raise Failure("Supervisor exited before activation; use rollback if needed")
+            time.sleep(.15)
+        reason = ("Activation canceled" if canceled else
+                  "Activation failed: " + frontend_error if frontend_error else "Activation timed out")
+        # The directly spawned supervisor is the sole cancellation target.
+        # Its ordinary recovery drains any in-flight hide worker before showing native.
+        if proc.poll() is None:
+            try:
+                if pidfd is not None:
+                    signal.pidfd_send_signal(pidfd, signal.SIGTERM)
+                else:
+                    proc.terminate()  # Direct, unreaped Popen child; not a journal PID.
+            except ProcessLookupError:
+                pass
+            except OSError:
+                try:
+                    proc.terminate()
+                except OSError:
+                    pass
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            try:
+                data = rt.load()
+            except (Failure, OSError):
+                data = None
+            own_state = data and data.get("generation") == generation
+            if own_state and data.get("phase") == "fallback" and not data["restore"]:
+                print(reason + ("; native bar confirmed" if bar_is_visible() else
+                                "; native bar untouched or unavailable"), file=sys.stderr)
                 return False
-        if proc.poll() is not None:
-            raise Failure("Supervisor exited before activation; use rollback if needed")
-        time.sleep(.15)
-    proc.terminate()
-    raise Failure("Activation timed out; supervisor requested to restore native bar")
+            if proc.poll() is not None and not own_state:
+                # Canceled before the supervisor could create its journal or hide native.
+                print(reason, file=sys.stderr)
+                return False
+            time.sleep(.15)
+        print(reason + "; native restoration pending (Island retained if alive)", file=sys.stderr)
+        return False
+    finally:
+        if pidfd is not None:
+            os.close(pidfd)
+        signal.signal(signal.SIGINT, previous_int)
+        signal.signal(signal.SIGTERM, previous_term)
 
 
 def main():

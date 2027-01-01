@@ -16,6 +16,8 @@ case "$2" in
         theme.mode) cat "$ISLAND_FIXTURE_SETTINGS_DIR/theme-config" 2>/dev/null || printf 'dark\n';;
         wallpaper.directory) cat "$ISLAND_FIXTURE_SETTINGS_DIR/wallpaper-dir";;
         wallpaper.per_monitor_directories) printf 'false\n';;
+        wallpaper.directory_dark|wallpaper.directory_light) printf '\n';;
+        *) printf 'error: path not found: %s\n' "$3"; exit 1;;
       esac;;
   wallpaper-get) cat "$ISLAND_FIXTURE_SETTINGS_DIR/wallpaper-current";;
   wallpaper-set)
@@ -25,4 +27,9 @@ case "$2" in
   theme-mode-toggle)
       mode=$(cat "$ISLAND_FIXTURE_SETTINGS_DIR/theme" 2>/dev/null || printf dark)
       if [ "$mode" = dark ]; then printf 'light\n'; else printf 'dark\n'; fi > "$ISLAND_FIXTURE_SETTINGS_DIR/theme";;
+esac
+
+case "$2" in
+  notification-dnd-set|theme-mode-set|theme-mode-toggle|wallpaper-set|session|panel-toggle|panel-open|settings-open|notification-show|screenshot-region)
+      printf 'ok\n';;
 esac

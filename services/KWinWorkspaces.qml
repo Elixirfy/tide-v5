@@ -31,28 +31,39 @@ Scope {
     }
 
     function acceptSnapshot(text: string): void {
-        if (snapshot.epoch !== ownerEpoch || !text.trim()) return;
+        if (snapshot.epoch !== ownerEpoch) return;
         try {
             const payload = JSON.parse(text).data[0];
-            const next = payload.desktops.data.map(row => ({
-                index: Number(row[0]), uuid: String(row[1]), name: String(row[2])
-            }));
-            const active = String(payload.current.data);
+            const rows = payload.desktops.data;
+            const active = payload.current.data;
+            if (!Array.isArray(rows) || !rows.length || typeof active !== "string" || !active)
+                throw new Error("missing desktop properties");
+            const uuids = new Set(), indices = new Set();
+            const next = rows.map(row => {
+                if (!Array.isArray(row) || row.length !== 3 || !Number.isInteger(row[0]) || row[0] < 0
+                    || typeof row[1] !== "string" || !row[1] || /[\x00-\x1f\x7f]/.test(row[1])
+                    || typeof row[2] !== "string" || uuids.has(row[1]) || indices.has(row[0]))
+                    throw new Error("invalid desktop row");
+                uuids.add(row[1]);
+                indices.add(row[0]);
+                return { index: row[0], uuid: row[1], name: row[2] };
+            });
+            if (!uuids.has(active)) throw new Error("active desktop missing");
             next.sort((a, b) => a.index - b.index);
-            // Do not rebuild repeater delegates for a mere active-desktop change.
+            // Preserve delegates when only the active desktop changes.
             if (next.length !== desktops.length || next.some((desktop, i) =>
                 desktop.uuid !== desktops[i].uuid || desktop.name !== desktops[i].name
                 || desktop.index !== desktops[i].index))
                 desktops = next;
-            current = next.some(desktop => desktop.uuid === active) ? active : "";
-        } catch (error) {
+            current = active;
+        } catch (_) {
             service.clear();
-            console.warn("Island: invalid KWin virtual desktop response:", error);
+            console.warn("Island: invalid KWin virtual desktop response");
         }
     }
 
     function switchTo(uuid: string): bool {
-        if (!desktops.some(desktop => desktop.uuid === uuid)) return false;
+        if (!available || !desktops.some(desktop => desktop.uuid === uuid)) return false;
         // Keep newest intent while prior Set may still be in flight.
         requestedDesktop = uuid;
         sendDesktopRequest();
@@ -63,7 +74,7 @@ Scope {
         if (!requestedDesktop || setDesktop.running) return;
         const uuid = requestedDesktop;
         requestedDesktop = "";
-        if (!desktops.some(desktop => desktop.uuid === uuid)) return;
+        if (!available || !desktops.some(desktop => desktop.uuid === uuid)) return;
         setDesktop.command = busArgs.concat(["set-property", busName, objectPath, iface,
             "current", "s", uuid]);
         setDesktop.running = true;
@@ -129,11 +140,12 @@ Scope {
         property int epoch: 0
         command: service.busArgs.concat(["--json=short", "call", service.busName, service.objectPath,
             "org.freedesktop.DBus.Properties", "GetAll", "s", service.iface])
-        stdout: StdioCollector {
-            onStreamFinished: service.acceptSnapshot(text)
-        }
+        stdout: StdioCollector { id: snapshotOutput }
         onExited: code => {
-            if (code === 0) service.retryDelay = 2000;
+            if (code === 0) {
+                service.acceptSnapshot(snapshotOutput.text);
+                service.retryDelay = 2000;
+            }
             else if (snapshot.epoch === service.ownerEpoch) service.clear();
             if (service.refreshPending) {
                 service.refreshPending = false;

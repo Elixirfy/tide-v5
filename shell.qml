@@ -69,6 +69,7 @@ ShellRoot {
         outputName: panel.output?.name || ""
         statusVisible: IslandState.baseMode === "controlCenter" || IslandState.baseMode === "theme"
         schemeVisible: IslandState.baseMode === "theme"
+        wallpaperVisible: IslandState.baseMode === "wallpaper"
     }
     CountdownService {
         id: timerService

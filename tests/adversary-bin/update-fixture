@@ -1,0 +1,7 @@
+#!/usr/bin/python3
+import json,sys,os
+from pathlib import Path
+assert os.environ["ISLAND_HARDWARE_ADVERSARY"]=="1"
+p=Path(os.environ["ISLAND_FIXTURE_SETTINGS_DIR"])/"noctalia-state.json"
+s=json.loads(p.read_text());s.update(json.loads(sys.argv[1]))
+t=p.with_suffix(".tmp");t.write_text(json.dumps(s));t.replace(p)

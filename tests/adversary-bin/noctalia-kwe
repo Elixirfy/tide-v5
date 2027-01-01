@@ -1,0 +1,59 @@
+#!/usr/bin/python3
+"""Safe fixture, never executes any real Noctalia, session, theme or screenshot action."""
+import json,sys,os,time
+from pathlib import Path
+assert os.environ.get("ISLAND_HARDWARE_ADVERSARY")=="1"
+root=Path(os.environ["ISLAND_FIXTURE_SETTINGS_DIR"])
+args=sys.argv[1:]
+with (root/"noctalia-argv").open("a") as f: f.write(json.dumps(args)+"\n")
+if args[0]!="msg": sys.exit(2)
+s=json.loads((root/"noctalia-state.json").read_text())
+verb=args[1]
+def save():
+    temp=root/"noctalia-state.tmp"
+    temp.write_text(json.dumps(s));temp.replace(root/"noctalia-state.json")
+if verb=="wallpaper-get":
+    print(s["current"])
+elif verb=="config-get":
+    key=args[2]
+    values={
+        "theme.mode":s["configured_mode"], "theme.source":s["theme_source"], "theme.builtin":s["preset"],
+        "theme.wallpaper_scheme":"m3-content","theme.pure_black_dark":"false",
+        "wallpaper.directory":str(root/"base"),"wallpaper.directory_dark":str(root/"dark"),
+        "wallpaper.directory_light":str(root/"light"),"wallpaper.per_monitor_directories":str(s["per_monitor"]).lower(),
+        "wallpaper.monitor.TEST-1.directory":str(root/"monitor"),
+        "wallpaper.monitor.TEST-1.directory_dark":str(root/"monitor-dark") if s["monitor_dark"] else "",
+        "wallpaper.monitor.TEST-1.directory_light":"",
+    }
+    v=values.get(key,"error: path not found: "+key)
+    if key=="theme.mode" and s.get("slow_config",False): time.sleep(1.2)
+    print(v)
+    if v.startswith("error:"): sys.exit(1)
+elif verb=="theme-mode-get":
+    print(s["resolved_mode"])
+elif verb=="notification-dnd-status":
+    print(s.get("dnd","off"))
+elif verb=="color-scheme-get":
+    print(s["theme_source"],s["preset"])
+elif verb=="theme-mode-set":
+    s["configured_mode"]=args[2]
+    if args[2]!="auto": s["resolved_mode"]=args[2]
+    save(); print("ok")
+elif verb=="color-scheme-set":
+    if s.get("scheme_noack",False): sys.exit(0)
+    if s.get("scheme_fail",False): print("error: settings not writable");sys.exit(1)
+    s["theme_source"]=args[2];s["preset"]=args[3];save();print("ok")
+elif verb=="wallpaper-set":
+    assert len(args)==4 and args[2]=="TEST-1"
+    if s["wall_noack"]: sys.exit(0)
+    if s.get("wall_fail",False): print("error: invalid path");sys.exit(1)
+    s["current"]=args[3];save();print("ok")
+elif verb in ("panel-open","panel-toggle","settings-open","session","screenshot-region","notification-dnd-set","theme-mode-toggle"):
+    behavior=s.get("panel", "ok")
+    if behavior=="timeout":
+        time.sleep(.40);sys.exit(124)
+    if behavior=="empty": sys.exit(0)
+    if behavior=="error": print("error: unavailable");sys.exit(1)
+    print("ok")
+else:
+    print("error: fixture rejects",verb);sys.exit(1)

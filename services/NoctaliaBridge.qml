@@ -19,6 +19,7 @@ Scope {
     readonly property bool screenshotAvailable: spectacleExecutable.length > 0 || (available && hasScreencopy)
     property bool statusVisible: false
     property bool schemeVisible: false
+    property bool wallpaperVisible: false
     property string outputName: ""
     readonly property bool sessionAvailable: available
     readonly property bool sessionBusy: sessionRunner.running
@@ -37,6 +38,7 @@ Scope {
         id: wallpaperService
         executable: bridge.executable
         outputName: bridge.outputName
+        observing: bridge.wallpaperVisible
         onFailed: reason => bridge.failed("wallpaper:" + reason)
     }
 
@@ -52,6 +54,7 @@ Scope {
     readonly property bool schemeAvailable: schemeChooser.available
     readonly property bool schemeBusy: schemeChooser.busy
     readonly property bool schemePreviewBusy: schemeChooser.previewBusy
+    readonly property string themeWallpaperUrl: schemeChooser.wallpaperPreviewUrl
     PaletteChooserService {
         id: schemeChooser
         executable: bridge.executable
@@ -260,8 +263,9 @@ Scope {
     }
     Process {
         id: dndSetter
+        stdout: StdioCollector { id: dndSetterAck }
         onExited: code => {
-            if (code !== 0) bridge.failed("dnd");
+            if (code !== 0 || dndSetterAck.text.trim() !== "ok") bridge.failed("dnd");
             if (dndReader.running) dndReader.repeatRead = true;
             else dndReader.running = true;
         }
@@ -286,44 +290,58 @@ Scope {
     }
     Process {
         id: themeConfigReader
+        property bool repeatRead: false
         command: bridge.available ? [bridge.executable, "msg", "config-get", "theme.mode"] : []
         stdout: StdioCollector {
             onStreamFinished: {
+                // The setter requested a fresh read; do not publish the pre-commit result.
+                if (themeConfigReader.repeatRead) return;
                 const value = text.trim().replace(/^["']|["']$/g, "");
                 bridge.themeConfiguredMode = ["dark", "light", "auto"].includes(value) ? value : "";
             }
         }
-        onExited: code => { if (code !== 0) bridge.themeConfiguredMode = ""; }
+        onExited: code => {
+            if (code !== 0) bridge.themeConfiguredMode = "";
+            if (repeatRead) {
+                repeatRead = false;
+                Qt.callLater(() => { themeConfigReader.running = true; });
+            }
+        }
     }
     Process {
         id: themeSetter
+        stdout: StdioCollector { id: themeSetterAck }
         onExited: code => {
-            if (code !== 0) bridge.failed("theme");
+            if (code !== 0 || themeSetterAck.text.trim() !== "ok") bridge.failed("theme");
             if (themeReader.running) themeReader.repeatRead = true;
             else themeReader.running = true;
-            if (!themeConfigReader.running) themeConfigReader.running = true;
+            if (themeConfigReader.running) themeConfigReader.repeatRead = true;
+            else themeConfigReader.running = true;
         }
     }
 
     Process {
         id: sessionRunner
+        stdout: StdioCollector { id: sessionRunnerAck }
         property string action: ""
         onExited: code => {
-            if (code !== 0) bridge.failed("session:" + action);
+            if (code !== 0 || sessionRunnerAck.text.trim() !== "ok") bridge.failed("session:" + action);
         }
     }
 
     Process {
         id: alert
+        stdout: StdioCollector { id: alertAck }
         onExited: code => {
-            if (code !== 0) console.warn("Island: Noctalia could not send the timer notification");
+            if (code !== 0 || alertAck.text.trim() !== "ok") console.warn("Island: Noctalia could not send the timer notification");
         }
     }
 
     Process {
         id: process
+        stdout: StdioCollector { id: processAck }
         onExited: code => {
-            if (code !== 0) {
+            if (code !== 0 || processAck.text.trim() !== "ok") {
                 console.warn("Island: Noctalia did not open " + bridge.target);
                 bridge.failed(bridge.target);
             } else if (bridge.target === "screenshot") bridge.screenshotRequested();

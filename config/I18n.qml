@@ -52,6 +52,7 @@ QtObject {
         "On": "Đã bật",
         "Off": "Tắt",
         "Open network settings": "Mở cài đặt mạng",
+        "Open Bluetooth settings": "Mở cài đặt Bluetooth",
         "Audio": "Âm thanh",
         "Muted": "Tắt tiếng",
         "Speakers": "Loa",

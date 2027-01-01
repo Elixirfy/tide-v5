@@ -21,6 +21,7 @@ Item {
     readonly property var adapter: Bluetooth.defaultAdapter
     readonly property bool wifiAvailable: network ? network.wifiAvailable : Networking.wifiHardwareEnabled
     readonly property bool wifiEnabled: network ? network.wifiEnabled : Networking.wifiEnabled
+    readonly property bool wifiToggleAvailable: wifiAvailable && (network ? network.wifiHardwareEnabled : Networking.wifiHardwareEnabled)
     readonly property bool dndAvailable: control?.dndAvailable ?? false
     readonly property bool nightAvailable: control?.nightLightAvailable ?? false
 
@@ -85,8 +86,8 @@ Item {
                 HardwareTile {
                     Layout.fillWidth: true; Layout.minimumWidth: 0
                     glyph: "wifi"; title: "Wi-Fi"
-                    detail: panel.network?.ssid || (panel.wifiEnabled ? I18n.tr("On") : I18n.tr("Off"))
-                    selected: panel.wifiEnabled; enabled: panel.wifiAvailable
+                    detail: panel.network?.ssid || (!panel.wifiToggleAvailable ? I18n.tr("Unavailable") : panel.wifiEnabled ? I18n.tr("On") : I18n.tr("Off"))
+                    selected: panel.wifiEnabled; primaryAvailable: panel.wifiToggleAvailable
                     secondaryAvailable: panel.control?.available ?? false
                     secondaryHint: I18n.tr("Open network settings")
                     onSecondaryRequested: panel.openPanel("network")
@@ -98,15 +99,18 @@ Item {
                 HardwareTile {
                     Layout.fillWidth: true; Layout.minimumWidth: 0
                     glyph: "bluetooth"; title: "Bluetooth"
-                    detail: panel.adapter?.enabled ? I18n.tr("On") : I18n.tr("Off")
-                    enabled: panel.adapter !== null; selected: panel.adapter?.enabled ?? false
+                    detail: panel.adapter ? (panel.adapter.enabled ? I18n.tr("On") : I18n.tr("Off")) : I18n.tr("Unavailable")
+                    primaryAvailable: panel.adapter !== null; selected: panel.adapter?.enabled ?? false
+                    secondaryAvailable: panel.control?.available ?? false
+                    secondaryHint: I18n.tr("Open Bluetooth settings")
+                    onSecondaryRequested: panel.openPanel("bluetooth")
                     onClicked: { if (panel.adapter) panel.adapter.enabled = !panel.adapter.enabled; }
                 }
                 HardwareTile {
                     Layout.fillWidth: true; Layout.minimumWidth: 0
                     glyph: panel.audio.muted ? "muted" : "volume"; title: I18n.tr("Audio")
                     detail: panel.audio.deviceName || (panel.audio.available ? (panel.audio.muted ? I18n.tr("Muted") : I18n.tr("Speakers")) : I18n.tr("Unavailable"))
-                    selected: panel.audio.available && !panel.audio.muted; enabled: panel.audio.available
+                    selected: panel.audio.available && !panel.audio.muted; primaryAvailable: panel.audio.available
                     secondaryAvailable: panel.control?.available ?? false
                     secondaryHint: I18n.tr("Open audio settings")
                     onSecondaryRequested: panel.openPanel("audio")
@@ -116,7 +120,7 @@ Item {
                     Layout.fillWidth: true; Layout.minimumWidth: 0
                     glyph: "minusCircle"; title: I18n.tr("Do Not Disturb")
                     detail: panel.dndAvailable ? (panel.control.dndEnabled ? I18n.tr("On") : I18n.tr("Off")) : I18n.tr("Unavailable")
-                    enabled: panel.dndAvailable; selected: panel.control?.dndEnabled ?? false
+                    primaryAvailable: panel.dndAvailable; selected: panel.control?.dndEnabled ?? false
                     onClicked: panel.control.toggleDnd()
                 }
 

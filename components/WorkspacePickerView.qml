@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import "../config"
+import "../state"
 
 Item {
     id: picker
@@ -8,27 +9,42 @@ Item {
     required property bool shown
     signal backRequested
     signal workspaceSelected
-    property int selection: 0
+    property string focusedUuid: ""
+    readonly property int selection: workspace.desktops.findIndex(d => d.uuid === focusedUuid)
 
-    function select(index: int): void {
-        const desktop = workspace.desktops[index];
-        if (desktop && workspace.switchTo(desktop.uuid)) workspaceSelected();
+    function select(uuid: string): void {
+        if (uuid && workspace.desktops.some(d => d.uuid === uuid) && workspace.switchTo(uuid))
+            workspaceSelected();
     }
+
+    function move(step: int): void {
+        const count = workspace.desktops.length;
+        if (!count) return;
+        IslandState.noteWorkspaceKeyboardActivity();
+        const index = selection < 0 ? (step < 0 ? count - 1 : 0) : (selection + count + step) % count;
+        focusedUuid = workspace.desktops[index].uuid;
+    }
+
     onShownChanged: {
         if (shown) {
-            selection = Math.max(0, workspace.desktops.findIndex(d => d.uuid === workspace.current));
-            Qt.callLater(() => picker.forceActiveFocus());
+            focusedUuid = workspace.desktops.some(d => d.uuid === workspace.current)
+                ? workspace.current : (workspace.desktops[0]?.uuid || "");
+            Qt.callLater(() => { if (picker.shown) picker.forceActiveFocus(); });
         }
     }
-    Keys.onUpPressed: {
-        if (workspace.desktops.length) selection = (selection + workspace.desktops.length - 1) % workspace.desktops.length;
+    // Preserve focus by UUID, never silently commit a different row after removal/reorder.
+    Connections {
+        target: picker.workspace
+        function onDesktopsChanged() {
+            if (picker.focusedUuid && !picker.workspace.desktops.some(d => d.uuid === picker.focusedUuid))
+                picker.focusedUuid = "";
+        }
     }
-    Keys.onDownPressed: {
-        if (workspace.desktops.length) selection = (selection + 1) % workspace.desktops.length;
-    }
-    Keys.onReturnPressed: select(selection)
-    Keys.onEnterPressed: select(selection)
-    onSelectionChanged: { if (list) list.positionViewAtIndex(selection, ListView.Contain); }
+    onSelectionChanged: { if (selection >= 0 && list) list.positionViewAtIndex(selection, ListView.Contain); }
+    Keys.onUpPressed: move(-1)
+    Keys.onDownPressed: move(1)
+    Keys.onReturnPressed: select(focusedUuid)
+    Keys.onEnterPressed: select(focusedUuid)
 
     ColumnLayout {
         anchors.fill: parent; anchors.margins: Theme.padding; spacing: 8
@@ -68,11 +84,11 @@ Item {
                     }
                     Text { text: row.current ? I18n.tr("Active") : I18n.tr("Choose ›"); color: row.current ? Theme.accent : Theme.muted; font.family: Theme.bodyFont; font.pixelSize: 11 }
                 }
-                HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor; onHoveredChanged: { if (hovered) picker.selection = row.index; } }
-                TapHandler { onTapped: picker.select(row.index) }
+                HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor; onHoveredChanged: { if (hovered) picker.focusedUuid = row.modelData.uuid; } }
+                TapHandler { onTapped: picker.select(row.modelData.uuid) }
                 Accessible.role: Accessible.Button
                 Accessible.name: row.modelData.name || I18n.format("Desktop %1", [I18n.number(row.index + 1)])
-                Accessible.onPressAction: picker.select(row.index)
+                Accessible.onPressAction: picker.select(row.modelData.uuid)
             }
             Text { anchors.centerIn: parent; text: I18n.tr("Unable to read desktop list"); visible: !workspace.desktops.length; color: Theme.muted; font.family: Theme.bodyFont; font.pixelSize: 12 }
         }

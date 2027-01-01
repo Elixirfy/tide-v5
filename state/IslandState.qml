@@ -91,6 +91,13 @@ Scope {
             closeTimer.restart();
     }
 
+    function noteWorkspaceKeyboardActivity(): void {
+        if (baseMode !== "workspacePicker" || pinned || pointerInside) return;
+        closeTimer.stop();
+        panelEntryPending = true;
+        if (!entrySettle.running) entryGrace.restart();
+    }
+
     function toggle(mode: string, returnMode: string): void {
         show(baseMode === mode ? returnMode : mode);
     }
