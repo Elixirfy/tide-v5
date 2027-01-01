@@ -371,9 +371,9 @@ ClippingRectangle {
             + shell.clockPanelTop * shell.clockDock
         color: clockHover.hovered && !shell.resting ? Theme.accent : Theme.text
         font.family: Theme.displayFont
-        font.weight: Font.DemiBold
+        font.weight: Theme.idleClockWeight
         font.pixelSize: shell.resting ? Theme.idleClockSize : shell.mode === "controlCenter" ? 21 : 36
-        font.letterSpacing: shell.resting ? 0.35 : -0.5
+        font.letterSpacing: shell.resting ? Theme.idleClockLetterSpacing : -0.5
         opacity: shell.clockShown ? 1 : 0
         visible: opacity > 0
         enabled: shell.clockShown

@@ -48,12 +48,12 @@ Item {
     TextMetrics {
         id: titleMetrics
         text: notification.displayTitle
-        font.family: Theme.bodyFont; font.pixelSize: Theme.idleClockSize; font.weight: Font.DemiBold
+        font: titleLabel.font
     }
     TextMetrics {
         id: bodyMetrics
         text: notification.body
-        font.family: Theme.bodyFont; font.pixelSize: Theme.idleClockSize
+        font: bodyLabel.font
     }
 
     RowLayout {
@@ -99,26 +99,31 @@ Item {
                     Layout.minimumWidth: 0
                     spacing: 3
                     Text {
+                        id: titleLabel
                         objectName: "notification-title"
                         Layout.fillWidth: true
                         text: notification.displayTitle
                         visible: text.length > 0
                         textFormat: Text.PlainText
                         color: Theme.text
-                        font.family: Theme.bodyFont
+                        font.family: Theme.displayFont
                         font.pixelSize: Theme.idleClockSize
-                        font.weight: Font.DemiBold
+                        font.weight: Theme.idleClockWeight
+                        font.letterSpacing: Theme.idleClockLetterSpacing
                         elide: Text.ElideRight
                     }
                     Text {
+                        id: bodyLabel
                         objectName: "notification-body"
                         Layout.fillWidth: true
                         visible: text.length > 0
                         text: notification.body
                         textFormat: Text.PlainText
                         color: Theme.muted
-                        font.family: Theme.bodyFont
+                        font.family: Theme.displayFont
                         font.pixelSize: Theme.idleClockSize
+                        font.weight: Theme.idleClockWeight
+                        font.letterSpacing: Theme.idleClockLetterSpacing
                         wrapMode: Text.Wrap
                         maximumLineCount: 2
                         elide: Text.ElideRight

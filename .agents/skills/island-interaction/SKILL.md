@@ -62,8 +62,9 @@ pixel-perfect claims; previews measured from video are only estimates.
   OSD wins over the pending current notification, whose TTL keeps running.
   Notification preview is icon + native summary/body, not a visible app
   label or guessed sender. PlainText; title one line, body up to two,
-  both and their TextMetrics share Theme.idleClockSize (15 logical px)
-  with the actual idle clock, following system font/scaling.
+  both use the actual idle clock display font, 15 logical px, DemiBold and
+  0.35px letter spacing; TextMetrics inherit the rendered label fonts.
+  Follow system font/scaling.
   Height 78 px, TextMetrics width 248–560 capped by screen. Do not measure
   animated/laid-out width (binding loop). Generic cue if content unavailable.
   Click history, dismiss preview not native notification. Clear content

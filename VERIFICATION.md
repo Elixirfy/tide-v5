@@ -951,3 +951,27 @@ theme last-action policy, fog and single-window reserve unchanged.
   tests ran on Fedora with read-only runtime bindings, private HOME,
   mount/PID/network namespace, no host display/session D-Bus. No live
   checkout, native settings, or user images changed/read during the tests.
+
+
+## Notification idle-clock weight and spacing
+
+Base `03dc9ed5004f6debb773615d35de0c21962f89b430c206bd1c892fd00d3448da`.
+Match the idle clock for all preview title/body typography: system display
+font, 15 logical px, DemiBold weight, and 0.35 logical px letter spacing.
+TextMetrics now bind directly to the rendered labels' fonts so measurements
+cannot diverge after a typography change. Keep title/body colors and
+elision, width min248/max560/screen clamp, height78, fixed reserve42,
+existing motion, icon-only app representation, locale and privacy gates.
+
+- Same actual-root synthetic fixture EN baseline **108/118**: exactly
+  ten mismatch failures, previous requested weights idle/title/body
+  600/600/400 and spacing 0.34375/0/0 (Qt's realized quantization).
+  Candidate EN **118/118**, measured sizes15/15/15, weights600/600/600,
+  spacing0.34375/0.34375/0.34375, widths248/333/560.
+- Candidate VI compact logical420 with Qt scale1.5 **118/118**, same font,
+  sizes/weights/spacing, widths248/333/404. Short, intermediate, long,
+  body-only and locale-specific generic real labels fit at fixed78 height,
+  long title and two-line body elide with no overlap, reserve42 and
+  privacy untouched. Actual root software-rendered offscreen synthetic
+  tests, cloud fallback Sans Serif; matching Fedora runtime and installed
+  font remain independent verification rather than a native Wayland claim.

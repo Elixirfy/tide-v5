@@ -291,6 +291,8 @@ if os.environ.get("ISLAND_TEST_NOTIFICATION_ONLY") == "1":
     suffix = suffix[:start] + '''
     property int idleTextSize: 0
     property string idleTextFamily: ""
+    property int idleTextWeight: 0
+    property real idleTextLetterSpacing: 0
     TextMetrics { id: expectedTitle }
     TextMetrics { id: expectedBody }
 
@@ -323,6 +325,12 @@ if os.environ.get("ISLAND_TEST_NOTIFICATION_ONLY") == "1":
             "title and body equal measured idle clock font size - " + label);
         check(title.font.family === idleTextFamily && body.font.family === idleTextFamily,
             "notification retains idle system font family - " + label);
+        check(idleTextWeight === Font.DemiBold && title.font.weight === idleTextWeight
+            && body.font.weight === idleTextWeight, "title and body match actual idle DemiBold weight - " + label);
+        check(Math.abs(idleTextLetterSpacing - 0.35) < 0.01
+            && Math.abs(title.font.letterSpacing - idleTextLetterSpacing) < 0.01
+            && Math.abs(body.font.letterSpacing - idleTextLetterSpacing) < 0.01,
+            "title and body match actual idle letter spacing - " + label);
         check(title.visible === titleVisible && body.visible === bodyVisible,
             "only available summary/body visible - " + label);
         check(title.textFormat === Text.PlainText && body.textFormat === Text.PlainText &&
@@ -354,7 +362,9 @@ if os.environ.get("ISLAND_TEST_NOTIFICATION_ONLY") == "1":
         check(Math.abs(islandShell.width - target) < 1, "width uses rendered fonts with minimum/maximum clamp - " + label);
         check(!visibleText(islandShell, "Synthetic app"), "app name never displayed - " + label);
         console.log("NOTIFICATION_FONT", label, "idle", idleTextSize, "title", title.font.pixelSize,
-            "body", body.font.pixelSize, "family", idleTextFamily, "locale", I18n.language,
+            "body", body.font.pixelSize, "family", idleTextFamily,
+            "weights", idleTextWeight, title.font.weight, body.font.weight,
+            "spacing", idleTextLetterSpacing, title.font.letterSpacing, body.font.letterSpacing, "locale", I18n.language,
             "pill", islandShell.width, islandShell.height, "lineCounts", title.lineCount, body.lineCount);
     }
 
@@ -372,7 +382,10 @@ if os.environ.get("ISLAND_TEST_NOTIFICATION_ONLY") == "1":
             const idle = namedItem(islandShell, "island-clock") || visibleText(islandShell, I18n.clock(islandShell.now));
             idleTextSize = idle ? idle.font.pixelSize : 0;
             idleTextFamily = idle ? idle.font.family : "";
-            check(!!idle && idle.visible && idleTextSize === 15, "actual idle clock has 15 logical px");
+            idleTextWeight = idle ? idle.font.weight : 0;
+            idleTextLetterSpacing = idle ? idle.font.letterSpacing : 0;
+            check(!!idle && idle.visible && idleTextSize === 15 && idleTextWeight === Font.DemiBold
+                && Math.abs(idleTextLetterSpacing - 0.35) < 0.01, "actual idle clock has 15 logical px DemiBold and 0.35px spacing");
             IslandState.mouseChanged(false);
             check(IslandState.notifyRich("Synthetic app", "SYN_T", "Ok", "org.example.Chat", ""),
                 "synthetic short notification accepted");

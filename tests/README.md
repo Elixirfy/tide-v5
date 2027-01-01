@@ -68,7 +68,8 @@ LC_ALL=en_US.UTF-8 ISLAND_TEST_NOTIFICATION_ONLY=1 ISLAND_TEST_SOFTWARE_CLIP=1 t
 LC_ALL=vi_VN.UTF-8 QT_SCALE_FACTOR=1.5 ISLAND_TEST_ADAPTER_WIDTH=420 ISLAND_TEST_NOTIFICATION_ONLY=1 ISLAND_TEST_SOFTWARE_CLIP=1 tests/run-shell-adapter.sh .
 ```
 The focused actual-root assertions compare real idle clock and preview title/body
-logical font sizes, family and intrinsic metric width, check short/intermediate/long,
+logical font sizes, system family, DemiBold weight, idle letter spacing and
+actual label-derived intrinsic metric width; check short/intermediate/long,
 body-only and localised generic banners, ellipsis, no overlapping text, no app
 label and fixed reserve/height at wide EN and compact scaled VI. This is
 intentionally narrower than the full adapter and not native Wayland proof.

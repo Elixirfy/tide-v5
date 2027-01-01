@@ -172,6 +172,8 @@ Scope {
     readonly property int labelSize: 13
     readonly property int bodySize: 14
     readonly property int idleClockSize: 15
+    readonly property int idleClockWeight: Font.DemiBold
+    readonly property real idleClockLetterSpacing: 0.35
     Text { id: systemFontProbe; visible: false }
     readonly property string displayFont: systemFontProbe.font.family || font(["SF Pro Display", "Inter", "Red Hat Display"])
     readonly property string bodyFont: systemFontProbe.font.family || font(["SF Pro Display", "Inter", "Noto Sans"])
