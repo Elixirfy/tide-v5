@@ -29,6 +29,14 @@ Read the relevant project skill, not every document:
   and scroll selection only previews; Enter/Apply commits, Esc/back
   cancels. Noctalia is the real source of truth, including external
   wallpaper/theme changes. Follow system locale and live palette.
+- Managed bar transfer uses `scripts/tide-island`: never hide the native
+  bar before verified owned readiness, never stop a working Island before
+  native restoration is confirmed, never auto-restart core services.
+  Stop/rollback before updating the active checkout; recheck compatibility
+  and start only on explicit user action.
+- Optimize redundant queries, sorting and model writes without sacrificing
+  image quality, interaction, prewarm, locale, live palette or safety.
+  Measure timing/callbacks and memory separately; no unmeasured RAM/FPS claims.
 - No separate notification server, polkit agent or Hyprland-specific
   backend. Noctalia remains functional, including the existing Floating
   Wallhaven panel. Do not change or disable Tide/Accordion in development.

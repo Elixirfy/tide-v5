@@ -1,10 +1,12 @@
-# Báo cáo kiểm thử Tide Island v5 — motion edition
+# Báo cáo kiểm thử Tide Island v5 — motion, guard và tối ưu
 
 **Phạm vi:** mã nguồn phát triển và thử trên máy cloud độc lập; chưa cài
 lên Fedora/KineticWE, chưa ẩn Tide/Accordion, chưa bật autostart. Bản này
 thêm picker theme/hình nền điều khiển bằng phím hoặc scroll, preview cục
 bộ trước khi xác nhận, gradient sương mờ ở mép, đồng bộ nguồn theme
-Noctalia khi panel mở, và kỹ năng coder dùng lại trong project.
+Noctalia khi panel mở, và kỹ năng coder dùng lại trong project. Các
+kết quả lịch sử bên dưới giữ nguyên bối cảnh từng revision; kết quả
+bản hợp nhất guard + tối ưu mới nhất ở cuối tài liệu.
 
 ## Motion edition — thay đổi chỉ trong picker
 
@@ -155,7 +157,7 @@ bảo đảm 60 FPS trên máy người dùng. Video/GIF ghi bằng capture cũn
 thể tự sụt frame; không suy kết luận độ mượt máy thật chỉ từ bản ghi.
 Không đổi easing, duration, reserve, bố cục, ngôn ngữ hay palette trong
 patch này. SHA-256 patch launcher ban đầu `77ac06126be229db4e3263ed4240cf56b73b27db3f9ad611f6d5d041f8eab275`; bản picker chỉ rút gọn comment ở file này,
-SHA-256 hiện tại `6799ec2aa7ec746b63ec989369966b7b4ad5233ecf732f56e0af06dde08cef9f`.
+SHA-256 tại bản picker `6799ec2aa7ec746b63ec989369966b7b4ad5233ecf732f56e0af06dde08cef9f`.
 
 ## Đối chiếu thiết kế
 
@@ -196,9 +198,103 @@ riêng, hình nền của người dùng hoặc log/cache từ máy thử.
 
 ## Public source fixtures
 
-Bản repository giữ nguyên 50 file production từ motion preview;
+Commit repository ban đầu giữ nguyên 50 file production từ motion preview;
 fixture palette mặc định được thay bằng màu navy tổng hợp độc lập và
 các assertion tương ứng, không kèm màu hay wallpaper cá nhân. Các kết
 quả số đo trước đó là lịch sử source; kiểm thử với fixture công khai:
 palette 4/4, scheme 15/15, broad QtTest 145/145 mỗi en_US và vi_VN,
 2/2 pixel fog (selected tâm 1,0). Tất cả exit 0.
+
+## Managed failover revision
+
+Thêm `scripts/tide-island` (Python stdlib, Linux pidfd) và ba field health
+IPC trong shell. Không đổi UI, animation hoặc lệnh thao tác thiết bị trong patch guard. Preflight: Quickshell ≥0.3.2, Noctalia-kwe ≥5.8 và major 5, validation
+config, native trạng thái hiện/unlocked, một static bar/một output, không
+instance trùng, KWin owner/GetAll đúng schema. Tất cả query chỉ đọc;
+transfer chỉ dùng `bar-hide/show` runtime, không sửa config hoặc restart core.
+
+Guard cuối SHA-256
+`592c6f822de321a3d619edf983fcaf9115ee61354de03f2229696755d9546685`.
+Bộ test của patch guard 39/39; bản trước retry được QA độc lập 39/39
++ 2/2 stress case, performance review 6/6. Một lần chạy đồng thời
+trước retry gặp 38/39 do /proc identity chưa sẵn sàng; native bar
+vẫn nguyên. Retry bounded 1,5s trước khi mở gate, rerun 39/39.
+Fixture sử dụng entrypoint, PID/lock/signal thật; CLI Noctalia/KWin/QS giả lập.
+Native QML adapter xác minh IPC protocol/geometry trên offscreen;
+không kiểm chứng compositor reserve/click-through thật. Đối chiếu read-only
+Fedora riêng đã thấy Noctalia-kwe 5.8, QS 0.3.2, status bool, config validate
+exit0, effective bar TOML và KWin desktop tuple phù hợp; chưa chạy controller
+`check/start` trên Fedora, chưa đổi bar thật. Guard kiểm tra 8s, validate
+60s, sentinel chờ pipe không tick. Nếu Noctalia outage giữ Island còn sống
+và retry bounded/backoff, không tự restart. Bar bị ẩn cuối cùng có thể xảy ra
+nếu toàn bộ watchdog cùng chết, cả hai shell mất, session đóng hoặc server
+chậm áp dụng hành động vượt quá cửa sổ IPC; dùng manual rollback khi IPC
+phục hồi. Không autostart.
+
+
+## Code efficiency và bản hợp nhất
+
+Base Git SHA-256: `b5fb08ca27b92f04a1f1d5026d542db1b7c53606d5261348bc179f2523d28808`.
+Bốn file tối ưu: LauncherView, CalendarView, WallpaperService và
+NotificationService. Giữ prewarm, thứ tự kết quả (kể cả tên trùng),
+độ phân giải thumbnail, geometry/animation, locale/palette, backend command,
+poll/gate notification và hành vi Apply.
+
+Đo A/B native QML với fixture tổng hợp, 60 cập nhật query/catalog:
+
+| Catalog app | Trước | Sau |
+|---|---:|---:|
+| 113 tên riêng | 272 ms | 193 ms |
+| 250 tên riêng | 454 ms | 334 ms |
+| 1.000 tên riêng | 1.867 ms | 906 ms |
+| 1.000 tên trùng | 2.196 ms | 2.268 ms |
+| 3.000 tên trùng | 5.214 ms | 5.092 ms |
+
+Giữ đường sort cũ khi collation trùng để không đổi thứ tự. Instrumented
+1.000 tên riêng: comparator 276.351 → 9.882, token splits 52.839 → 57.
+120 cập nhật phút cùng ngày: binding ô lịch 5.040 → 0, vẫn 42 tại
+midnight. 11 lần scan cùng 40 path: model update 11 → 1, đổi path vẫn
+cập nhật. Fixture notification: 2 cue metadata giống cũ,
+recentChanged 20 → 5, metadata hết hạn khoảng 12 giây.
+
+**Không đo được giảm RAM ổn định.** PSS Island, cùng fixture 113 app và
+40 JPEG 1920×1080: khoảng 104,55–114,51 MiB trước, 107,26–117,05 MiB sau
+(collapsed → wallpaper). Bộ nhớ ảnh tăng khi mở khoảng 9,96 vs 9,79 MiB,
+pool ảnh giữ nguyên và giải phóng source khi đóng. Đây là số đo cloud,
+không phải RAM/FPS/latency của máy Fedora thật. Đo guard ở revision
+trước retry nhận diện tiến trình startup: tổng PSS supervisor + sentinel
+trung vị 13,56 MiB (đỉnh 17,83); CPU guard 0,2% một core/20s, CLI fixture
+tạm khoảng 1,8%; chi phí IPC native chưa đo. Retry mới bounded 1,5s chỉ
+trước mở gate, không thêm polling steady-state.
+
+### Kiểm thử lại bản hợp nhất
+
+51 file production: 5 file base thay đổi và 1 controller mới; manifest
+SHA-256 của danh sách hash
+`d43a90ce7a06d1d8aed9cfeb7755cdad1e20470db6d5b774cdddcb05a403f6a1`.
+Byte file đối chiếu với hai patch độc lập; không thay code sau test.
+
+| Entry point | Kết quả bản hợp nhất |
+|---|---:|
+| Supervisor process/IPC fixture | 39/39 |
+| Native state | 84/84 |
+| Native shell adapter, health protocol, reserve 52 px | 110/110 (433 mẫu) |
+| Appearance / wallpaper / xác nhận nguồn | 10/10 |
+| Notification probe Python + QML packet | 9/9 + 6/6 |
+| Notification metadata expiry | PASS, 2 cue / 5 thay đổi |
+| Calculator | 34/34 |
+| Target optimizer, en_US và vi_VN | 78/78 mỗi locale |
+| Broad QtTest, en_US và vi_VN | 145/145 mỗi locale |
+| Picker keyboard/wheel/commit, en_US và vi_VN | 143/143 mỗi locale |
+
+Các suite trên chạy tuần tự và exit 0. Direct native entry smoke trên
+offscreen exit 255 (No PanelWindow backend loaded), như dự kiến; adapter
+vượt qua 110 assertion. Không có QML ReferenceError/TypeError, binding
+loop hay assertion fail trong lượt kết hợp này.
+
+Các test chạy Quickshell 0.3.2/offscreen; AppDir cảnh báo build Qt 6.12.0
+vs runtime 6.12.1. Test simulator/fixture không xác nhận GPU, Wayland IPC,
+pixel/click-through/reserve thật hoặc failover vật lý. Không có cam kết
+autostart, restart core, fallback khi mất Noctalia/both watchdog hoặc
+hành động backend áp dụng sau bounded drain. Dùng rollback thủ công như
+README khi IPC phục hồi. Không chỉnh Fedora; cần nghiệm thu thực tế.

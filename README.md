@@ -11,35 +11,64 @@ bằng phím hoặc scroll để preview, Enter/Áp dụng để đổi thật, 
 quay về palette hiện tại. Carousel trượt và biến hình liên tục, chuyển hướng ngay khi nhận phím/scroll
 mới. Gradient sương cố định ở hai mép, giữ rõ mục được chọn ở giữa.
 Noctalia vẫn là nguồn thiết lập thật. Launcher prewarm để tránh hitch lần
-mở đầu. Không cần cài bộ font hay runtime bổ sung.
+mở đầu. Tối ưu tìm app/lịch/scanning hình nền và cleanup cue, giữ nguyên
+chất lượng ảnh, chuyển động và hành vi; chưa có số đo giảm RAM.
+Không cần cài bộ font hay runtime bổ sung.
 
-## Chạy thử, chưa thay Tide
+## Chạy thử hoặc chuyển bar an toàn
 
-Bản preview trên cloud chưa được kích hoạt trên Fedora. Giữ Tide/Accordion
-hiện tại; giải nén vào thư mục riêng, chạy trong phiên đồ họa:
+Trong phiên Wayland/KineticWE, giải nén hoặc clone vào thư mục riêng.
+Preview trực tiếp (không ẩn Tide, không bật supervisor hoặc autostart):
 
 ```bash
-P="$HOME/Downloads/tide-island-v5"  # sửa theo thư mục giải nén
-noctalia-kwe msg status
+P="$HOME/Downloads/tide-island-v5" # sửa theo thư mục thực tế
 qs --no-duplicate -p "$P"
 ```
 
 Terminal khác: `qs -p "$P" ipc call island ready`, `status`,
-`toggleControlCenter` hoặc `toggleLauncher`. Thử hover, desktop trống,
-keyboard focus, ESC, click-through và Wallhaven. Hai bar cùng hiện có thể
-chồng nhau; đặt `reserveSpace: false` chỉ trong bản thử nếu cần.
+`toggleControlCenter`. Thử hover, workspace, keyboard/ESC, click-through,
+workarea và Floating Wallhaven. Dừng preview bằng Ctrl+C; nếu hai bar
+chồng nhau, chỉ trong bản thử có thể đặt `reserveSpace: false`.
 
-Dừng bản thử bằng Ctrl+C hoặc:
+Sau khi preview đạt, dùng controller từ chính thư mục project:
 
 ```bash
-noctalia-kwe msg bar-show
-qs kill -p "$P"
+./scripts/tide-island check   # preflight chỉ đọc, không đổi bar
+./scripts/tide-island start   # chỉ ẩn Noctalia sau handshake của Island
+./scripts/tide-island status
+./scripts/tide-island stop    # xác nhận bar Noctalia hiện trước khi dừng
+./scripts/tide-island --rollback  # phục hồi bar, kể cả state cũ
 ```
 
-Chỉ sau khi kiểm chứng trên KineticWE và đồng ý thay bar mới sao lưu/thay
-`~/.config/quickshell/island`. Nếu hệ thống đã có script chuyển bar riêng, hãy kiểm tra đúng đường dẫn
-trước khi dùng chế độ rollback của script. Không bật autostart hoặc
-restart compositor; script cá nhân không nằm trong repository này.
+Không tham số là toggle; `--config /đường/dẫn/project` chọn config riêng.
+Không chạy cùng script toggle cũ hoặc instance Quickshell thủ công.
+Controller chấp nhận Quickshell ≥0.3.2 (Qt tương thích), Noctalia-kwe
+5.8+ trong major 5, Linux pidfd/Python ≥3.11 và KWin D-Bus đúng schema.
+Để tránh ảnh hưởng bar khác: một output, một bar Noctalia enabled, đang
+hiện và desktop đã unlock; không auto-hide/smart auto-hide hoặc override
+màn hình làm thay đổi visibility/reserve. Nếu không xác minh được, giữ
+bar gốc và có thể dùng preview trực tiếp.
+
+Island crash làm supervisor khôi phục Noctalia; standby sentinel phục hồi
+nếu supervisor bị kill. Kiểm tra IPC mỗi 8 giây, config mỗi 60 giây;
+khi binary phụ thuộc thay đổi hoặc KWin đổi owner, phục hồi bar rồi kiểm
+tra compatibility lại. Không tự chạy lại Island: cần `start` trực tiếp.
+Nếu chưa xác nhận Noctalia hiện, giữ Island nếu còn sống và thử lại với
+backoff; không restart Noctalia/KWin, không sửa TOML, theme, Accordion hay
+Wallhaven. Không đăng ký service/autostart.
+
+Cập nhật an toàn (nếu dùng Git): chạy `./scripts/tide-island --rollback`
+trước, xác nhận Noctalia hiện qua `status`, rồi `git pull --ff-only` từ remote đã xác minh.
+Chạy lại preview và `check` trước khi `start`; với gói tải về, giải nén
+vào thư mục riêng thay vì ghi lên bản đang chạy. Đừng tự bật autostart.
+
+Khi cả hai watchdog chết, session đóng hoặc Noctalia không còn phản hồi,
+không thể đảm bảo fallback. Khẩn cấp khi native IPC trở lại:
+`noctalia-kwe msg bar-show`; kiểm tra `noctalia-kwe msg status` có
+`barVisible: true` rồi mới Ctrl+C/dừng **đúng config** Island thủ công
+(`qs kill -p "$P"`). Journal hỏng/lost không cho phép kill PID không xác
+minh. Trạng thái `barVisible` là xác nhận IPC, không chứng minh pixel render
+hay exclusive zone; cần nghiệm thu trên KineticWE thật.
 
 Notification chỉ là cue chung, không đọc lịch sử hay hiển thị title/body;
 toast Noctalia vẫn có thể hiện song song. Nếu gate lock/DND/filter/API

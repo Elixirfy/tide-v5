@@ -8,6 +8,7 @@ Item {
     required property bool shown
     signal closeRequested
     property date month: new Date(now.getFullYear(), now.getMonth(), 1)
+    readonly property string todayKey: now.toDateString()
     readonly property date firstCell: new Date(month.getFullYear(), month.getMonth(),
         1 - (month.getDay() - I18n.firstDayOfWeek + 7) % 7)
 
@@ -75,7 +76,7 @@ Item {
                     required property int index
                     readonly property date day: new Date(calendar.firstCell.getFullYear(),
                         calendar.firstCell.getMonth(), calendar.firstCell.getDate() + index)
-                    readonly property bool today: day.toDateString() === calendar.now.toDateString()
+                    readonly property bool today: day.toDateString() === calendar.todayKey
                     readonly property bool inMonth: day.getMonth() === calendar.month.getMonth()
                     Layout.fillWidth: true
                     Layout.fillHeight: true

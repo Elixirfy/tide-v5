@@ -1,0 +1,954 @@
+#!/usr/bin/env python3
+"""Transactional single-output Tide Island controller for the running desktop."""
+import argparse
+import contextlib
+import ctypes
+import fcntl
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import secrets
+import select
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import time
+import tomllib
+
+SCRIPT = Path(__file__).resolve()
+HEALTH_INTERVAL = 8.0
+VALIDATE_INTERVAL = 60.0
+START_TIMEOUT = 12.0
+CONTROL_TIMEOUT = 35.0
+REPLY_LIMIT = 256 * 1024
+
+
+class Failure(Exception):
+    pass
+
+
+def required(condition, message):
+    if not condition:
+        raise Failure(message)
+
+
+def executable(name):
+    path = shutil.which(name)
+    required(path, f"Missing executable: {name}")
+    return str(Path(path).resolve())
+
+
+def run(argv, seconds=2, quiet=False, parent_bound=False):
+    preexec = None
+    if parent_bound:
+        parent = os.getpid()
+        libc = ctypes.CDLL(None, use_errno=True)
+        def bind_parent():
+            if libc.prctl(1, signal.SIGKILL, 0, 0, 0) != 0 or os.getppid() != parent:
+                os._exit(125)
+        preexec = bind_parent
+    try:
+        job = subprocess.run(argv, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL if quiet else subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, timeout=seconds, check=False, preexec_fn=preexec)
+        if job.returncode != 0:
+            return None
+        if quiet:
+            return ""
+        if len(job.stdout) > REPLY_LIMIT:
+            return None
+        return job.stdout.decode("utf-8", errors="strict").strip()
+    except (OSError, UnicodeError, subprocess.TimeoutExpired):
+        return None
+
+
+def json_value(text):
+    try:
+        value = json.loads(text)
+        return json.loads(value) if isinstance(value, str) else value
+    except (TypeError, ValueError, RecursionError):
+        return None
+
+
+def noctalia(*args, seconds=2, quiet=False, parent_bound=False):
+    try:
+        return run([executable("noctalia-kwe"), *args], seconds, quiet, parent_bound)
+    except Failure:
+        return None
+
+
+def native_status(require_locked=True):
+    value = json_value(noctalia("msg", "status"))
+    required(isinstance(value, dict) and type(value.get("barVisible")) is bool
+             and (not require_locked or type(value.get("locked")) is bool), "Noctalia status IPC invalid or unavailable")
+    return value
+
+
+def bar_config():
+    text = noctalia("msg", "config-get", "bar")
+    try:
+        data = tomllib.loads(text)
+        data = data.get("bar", data)
+        order = data.get("order", [])
+        bars = {key: value for key, value in data.items() if key != "order"}
+        valid = isinstance(order, list) and all(isinstance(key, str) for key in order) and bool(bars) and all(
+            isinstance(v, dict) and type(v.get("enabled")) is bool for v in bars.values())
+    except (TypeError, ValueError, AttributeError, RecursionError):
+        valid = False
+    required(valid and sum(v["enabled"] for v in bars.values()) == 1,
+             "Need one enabled native Noctalia bar; per-bar visibility is not available")
+    enabled = next(value for value in bars.values() if value["enabled"])
+    required(enabled.get("auto_hide") is False and enabled.get("smart_auto_hide") is False,
+             "Native bar auto-hide/smart auto-hide must be disabled for safe reserve transfer")
+    # Monitor matching includes description substrings; don't guess which conflicting override wins.
+    defaults = {"enabled": True, "auto_hide": False, "smart_auto_hide": False,
+                "reserve_space": True, "auto_hide_reserve_space": False}
+    for bar in bars.values():
+        monitors = bar.get("monitor", {})
+        required(isinstance(monitors, dict) and all(isinstance(v, dict) for v in monitors.values()),
+                 "Unrecognized native per-monitor override schema")
+        for override in monitors.values():
+            required(all(key not in override or (type(override[key]) is bool and override[key] is bar.get(key, default))
+                         for key, default in defaults.items()), "Conflicting native per-monitor visibility or reserve override")
+
+
+def validate_config():
+    required(noctalia("config", "validate", seconds=6, quiet=True) is not None,
+             "Noctalia configuration validation failed (run noctalia-kwe config validate locally)")
+    bar_config()
+
+
+def version(name, minimum=None, major=None):
+    path = executable(name)
+    text = run([path, "--version"], seconds=3)
+    match = re.search(r"(?<!\d)v?(\d+)\.(\d+)\.(\d+)(?!\d)", text or "")
+    required(match, f"Unrecognized {name} version")
+    result = tuple(int(value) for value in match.groups())
+    required(minimum is None or result >= minimum, f"{name} is older than required {'.'.join(map(str, minimum or ()))}")
+    required(major is None or result[0] == major, f"Unverified {name} major version")
+    return result
+
+
+def bus_call(service, path, interface, method, *args):
+    reply = run([executable("busctl"), "--user", "--timeout=2s", "--auto-start=no",
+                 "--json=short", "call", service, path, interface, method, *args], seconds=3)
+    value = json_value(reply)
+    return value if isinstance(value, dict) else {}
+
+
+def kwin_owner():
+    bus = "org.freedesktop.DBus"
+    got = bus_call(bus, "/org/freedesktop/DBus", bus, "GetNameOwner", "s", "org.kde.KWin")
+    data = got.get("data")
+    required(got.get("type") == "s" and isinstance(data, list) and len(data) == 1
+             and isinstance(data[0], str) and re.fullmatch(r":\d+\.\d+", data[0]),
+             "KWin D-Bus owner unavailable")
+    return data[0]
+
+
+def kwin_snapshot(owner):
+    bus = "org.freedesktop.DBus"
+    p = bus_call(bus, "/org/freedesktop/DBus", bus, "GetConnectionUnixProcessID", "s", owner)
+    data = p.get("data")
+    required(p.get("type") == "u" and isinstance(data, list) and len(data) == 1
+             and type(data[0]) is int and data[0] > 1, "KWin process identity unavailable")
+    pid = data[0]
+    got = bus_call(owner, "/VirtualDesktopManager", "org.freedesktop.DBus.Properties",
+                   "GetAll", "s", "org.kde.KWin.VirtualDesktopManager")
+    try:
+        required(got.get("type") == "a{sv}", "KWin desktop schema changed")
+        table = got["data"][0]
+        desktops, current = table["desktops"], table["current"]
+        rows, active = desktops["data"], current["data"]
+        required(desktops["type"] in {"a(uss)", "a(iss)"} and current["type"] == "s"
+                 and isinstance(rows, list) and 0 < len(rows) <= 256
+                 and isinstance(active, str) and active, "KWin desktop schema changed")
+        uuids, indices = set(), set()
+        for row in rows:
+            required(isinstance(row, list) and len(row) == 3 and type(row[0]) is int
+                     and isinstance(row[1], str) and row[1] and isinstance(row[2], str)
+                     and row[0] >= 0 and row[0] not in indices and row[1] not in uuids, "KWin desktop schema changed")
+            uuids.add(row[1]); indices.add(row[0])
+        required(active in uuids, "KWin active desktop is unknown")
+    except (KeyError, IndexError, TypeError):
+        raise Failure("KWin desktop schema changed") from None
+    try:
+        binary = os.readlink(f"/proc/{pid}/exe")
+        required(not binary.endswith(" (deleted)"), "Running KWin binary was replaced; finish the compositor update")
+        stamp = process_stamp(pid)
+        required(stamp is not None, "KWin process identity unavailable")
+        return (owner, pid, stamp, binary)
+    except OSError:
+        raise Failure("KWin process identity unavailable") from None
+
+
+def fingerprint(path):
+    data = os.stat(path)
+    return (str(Path(path).resolve()), data.st_dev, data.st_ino, data.st_size, data.st_mtime_ns)
+
+
+def dependency_snapshot(kwin):
+    try:
+        required(process_stamp(kwin[1]) == kwin[2], "KWin process changed")
+        return tuple(fingerprint(executable(name)) for name in ("qs", "noctalia-kwe", "busctl")) + (fingerprint(kwin[3]),)
+    except OSError:
+        raise Failure("Installed dependency changed or disappeared") from None
+
+
+def idle_instance(config):
+    text = run([executable("qs"), "list", "-p", str(config), "--json"])
+    empty_response = f'No running instances for "{config / "shell.qml"}"\nUse --all to list all instances.'
+    return text == empty_response or json_value(text) == []
+
+
+def preflight(config, starting=True):
+    required((config / "shell.qml").is_file(), "Missing shell.qml")
+    try:
+        fd = os.pidfd_open(os.getpid())
+        os.close(fd)
+        required(hasattr(signal, "pidfd_send_signal"), "Linux pidfd signaling unavailable")
+    except (AttributeError, OSError):
+        raise Failure("Linux pidfd process identity support required") from None
+    version("qs", minimum=(0, 3, 2))
+    version("noctalia-kwe", minimum=(5, 8, 0), major=5)
+    native = native_status()
+    if starting:
+        required(native["barVisible"] and not native["locked"], "Start requires a visible native bar and unlocked desktop")
+        required(idle_instance(config), "Existing or unrecognized Quickshell instance; start refused")
+    validate_config()
+    kwin = kwin_snapshot(kwin_owner())
+    return kwin, dependency_snapshot(kwin)
+
+
+def process_stamp(pid):
+    try:
+        if type(pid) is not int or pid <= 1:
+            return None
+        proc = Path(f"/proc/{pid}")
+        if proc.stat().st_uid != os.getuid():
+            return None
+        fields = (proc / "stat").read_text().rsplit(") ", 1)[1].split()
+        return fields[19] if fields[0] not in {"Z", "X"} else None
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+def process_record(pid):
+    stamp = process_stamp(pid)
+    if not stamp:
+        return None
+    try:
+        args = Path(f"/proc/{pid}/cmdline").read_bytes()
+        if args:
+            return {"pid": pid, "stamp": stamp, "argv": hashlib.sha256(args).hexdigest()}
+    except OSError:
+        pass
+    return None
+
+
+def same_process(record):
+    return isinstance(record, dict) and process_record(record.get("pid")) == record
+
+
+def process_args(record, pending=False):
+    if not isinstance(record, dict):
+        return []
+    if pending:
+        stamp = process_stamp(record.get("pid"))
+        if stamp is None or stamp != record.get("stamp"):
+            return []
+    elif not same_process(record):
+        return []
+    try:
+        return [os.fsdecode(arg) for arg in Path(f"/proc/{record['pid']}/cmdline").read_bytes().split(b"\0") if arg]
+    except OSError:
+        return []
+
+
+def owned_child(data):
+    if not data:
+        return False
+    pending = data.get("launch_pending") is True
+    args = process_args(data.get("child"), pending=pending)
+    config, qs = data.get("config"), data.get("qs")
+    if not isinstance(config, str) or not Path(config).is_absolute() or not isinstance(qs, str) or not Path(qs).is_absolute():
+        return False
+    launched = qs in args and "--no-duplicate" in args and any(arg == "-p" and args[i + 1] == config for i, arg in enumerate(args[:-1]))
+    if launched:
+        return True
+    return pending and data.get("script") in args and data.get("generation") in args and "_launch" in args and config in args and qs in args
+
+
+def owned_guard(data):
+    if not data:
+        return False
+    args = process_args(data.get("guard"))
+    script, generation = data.get("script"), data.get("generation")
+    return isinstance(script, str) and Path(script).is_absolute() and Path(script).name == SCRIPT.name \
+        and script in args and isinstance(generation, str) and any(arg == "_supervise" and args[i + 1] == generation for i, arg in enumerate(args[:-1]))
+
+
+def capture_child(child, data, pending=False):
+    # A shebang/launcher may exec again briefly after Popen returns.
+    deadline = time.monotonic() + 1.5
+    while child.poll() is None and time.monotonic() < deadline:
+        record = process_record(child.pid)
+        trial = {**data, "child": record, "launch_pending": pending}
+        if record and owned_child(trial):
+            time.sleep(.04)
+            if owned_child(trial):
+                return record
+        else:
+            time.sleep(.04)
+    raise Failure("Island launch identity could not be verified")
+
+
+def signal_owned(record, sig):
+    if not same_process(record):
+        return False
+    pid = record["pid"]
+    try:
+        fd = os.pidfd_open(pid)
+        try:
+            if same_process(record):
+                signal.pidfd_send_signal(fd, sig)
+                return True
+        finally:
+            os.close(fd)
+    except (AttributeError, OSError, ProcessLookupError):
+        pass
+    return False
+
+
+def process_wait(pid, seconds):
+    try:
+        fd = os.pidfd_open(pid)
+    except (AttributeError, OSError):
+        time.sleep(seconds)
+        return
+    try:
+        waiter = select.poll()
+        waiter.register(fd, select.POLLIN)
+        waiter.poll(round(seconds * 1000))
+    finally:
+        os.close(fd)
+
+
+def terminate_owned(record):
+    if not same_process(record):
+        return True
+    signal_owned(record, signal.SIGTERM)
+    process_wait(record["pid"], 2)
+    if same_process(record):
+        signal_owned(record, signal.SIGKILL)
+        process_wait(record["pid"], 1)
+    return not same_process(record)
+
+
+def pending_alive(data):
+    if not data or data.get("launch_pending") is not True or not isinstance(data.get("child"), dict):
+        return False
+    child = data["child"]
+    stamp = process_stamp(child.get("pid"))
+    return stamp is not None and stamp == child.get("stamp")
+
+
+def terminate_child(data):
+    deadline = time.monotonic() + 1
+    while owned_child(data) or pending_alive(data):
+        if owned_child(data):
+            record = process_record(data["child"]["pid"])
+            if record and owned_child(data) and record.get("stamp") == data["child"].get("stamp"):
+                terminate_owned(record)
+                if not owned_child(data) and not pending_alive(data):
+                    return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(.05)
+    return True
+
+
+def sentinel_alive(pid):
+    if pid is None:
+        return False
+    try:
+        return os.waitpid(pid, os.WNOHANG)[0] == 0
+    except ChildProcessError:
+        return False
+
+
+def launch_gate(config, generation, fd, qs):
+    required(re.fullmatch(r"[0-9a-f]{32}", generation or "") and isinstance(fd, int) and fd >= 3
+             and qs == executable("qs"), "Invalid launcher identity")
+    try:
+        allowed = os.read(fd, 1) == b"G"
+    finally:
+        os.close(fd)
+    if not allowed:
+        return 1
+    os.execv(qs, [qs, "--no-color", "--no-duplicate", "-p", str(config)])
+
+
+def positive(value):
+    return type(value) in (int, float) and math.isfinite(value) and value > 0
+
+
+def health(record):
+    if not same_process(record):
+        raise Failure("Managed Island process exited")
+    value = json_value(run([executable("qs"), "ipc", "--pid", str(record["pid"]),
+                            "call", "island", "status"], seconds=2))
+    try:
+        required(isinstance(value, dict) and type(value.get("protocol")) is int
+                 and value["protocol"] == 1 and value.get("ready") is True, "Island IPC/ready contract unavailable")
+        required(type(value["outputs"]) is int and value["outputs"] == 1,
+                 "Single output required; native bar visibility is aggregate")
+        required(isinstance(value["screen"], str) and value["screen"] and value["noctalia"] is True,
+                 "Island screen or Noctalia bridge not ready")
+        surface, pill = value["surface"], value["pill"]
+        w, h = surface["width"], surface["height"]
+        required(all(positive(v) for v in (w, h, pill["width"], pill["height"])), "Island geometry invalid")
+        for axis, size, limit in (("x", "width", w), ("y", "height", h)):
+            x = pill[axis]
+            required(type(x) in (int, float) and math.isfinite(x) and x >= -2 and x + pill[size] <= limit + 2,
+                     "Island geometry outside the surface")
+        reserve = value["reservedTop"]
+        required(type(reserve) is int and 0 <= reserve <= h, "Island reserve invalid")
+        count, current = value["workspaces"], value["workspace"]
+        required(type(count) is int and type(current) is int and 1 <= current <= count <= 256,
+                 "Island KWin workspace contract unavailable")
+    except (KeyError, TypeError, ValueError):
+        raise Failure("Island status schema invalid") from None
+    return value
+
+
+class Runtime:
+    def __init__(self):
+        display = os.environ.get("WAYLAND_DISPLAY", "")
+        base = os.environ.get("XDG_RUNTIME_DIR", "")
+        required(display and base, "Run inside the graphical Wayland session")
+        base = Path(base)
+        self.ensure_dir(base, create=False)
+        self.base = base
+        self.socket = Path(display) if display.startswith("/") else base / display
+        self.socket = self.socket.resolve()
+        self.socket_stamp = self.display_stamp()
+        root = base / "tide-island"
+        self.ensure_dir(root)
+        self.path = root / hashlib.sha256(str(self.socket).encode()).hexdigest()[:20]
+        self.ensure_dir(self.path)
+        self.state_path = self.path / "state.json"
+
+    @staticmethod
+    def ensure_dir(path, create=True):
+        if create:
+            path.mkdir(mode=0o700, exist_ok=True)
+        data = path.lstat()
+        required(stat.S_ISDIR(data.st_mode) and data.st_uid == os.getuid()
+                 and not data.st_mode & 0o077, "Unsafe runtime directory")
+
+    @contextlib.contextmanager
+    def lock(self, name, seconds=0):
+        fd = os.open(self.path / name, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC | os.O_NOFOLLOW, 0o600)
+        try:
+            info = os.fstat(fd)
+            required(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and not info.st_mode & 0o077,
+                     "Unsafe runtime lock")
+            end = time.monotonic() + seconds
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    required(time.monotonic() < end, "Another Tide operation is in progress")
+                    time.sleep(.15)
+            yield fd
+        finally:
+            os.close(fd)
+
+    def load(self):
+        try:
+            fd = os.open(self.state_path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
+            with os.fdopen(fd, "rb") as file:
+                info = os.fstat(file.fileno())
+                required(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and not info.st_mode & 0o077,
+                         "Unsafe supervisor journal")
+                raw = file.read(32 * 1024 + 1)
+            data = json_value(raw)
+            required(isinstance(data, dict) and data.get("schema") == 1 and
+                     isinstance(data.get("generation"), str) and re.fullmatch(r"[0-9a-f]{32}", data["generation"])
+                     and type(data.get("restore")) is bool, "Malformed supervisor journal; use rollback")
+            return data
+        except FileNotFoundError:
+            return None
+
+    def save(self, data):
+        temporary = self.path / f"state.{secrets.token_hex(8)}.tmp"
+        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        try:
+            with os.fdopen(fd, "w") as file:
+                json.dump(data, file, separators=(",", ":"))
+                file.write("\n")
+            os.replace(temporary, self.state_path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+    def rollback_requested(self, generation):
+        return (self.path / f"rollback.{generation}").is_file()
+
+    def request_rollback(self, generation):
+        marker = self.path / f"rollback.{generation}"
+        fd = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_CLOEXEC | os.O_NOFOLLOW, 0o600)
+        os.close(fd)
+
+    def clear_rollback(self, generation):
+        (self.path / f"rollback.{generation}").unlink(missing_ok=True)
+
+    def display_stamp(self):
+        try:
+            info = self.socket.stat()
+            return [info.st_dev, info.st_ino] if stat.S_ISSOCK(info.st_mode) else None
+        except OSError:
+            return None
+
+    def session_alive(self):
+        return self.base.is_dir() and (self.socket_stamp is None or self.display_stamp() == self.socket_stamp)
+
+
+def set_state(rt, data, phase, reason, **changes):
+    data.update(changes, phase=phase, reason=reason)
+    rt.save(data)
+
+
+def bar_is_visible():
+    try:
+        return native_status(require_locked=False)["barVisible"] is True
+    except Failure:
+        return False
+
+
+def set_bar(visible, force_command=False):
+    try:
+        status = native_status(require_locked=not visible)
+        if visible and status["barVisible"] and not force_command:
+            return True
+        if not visible and (not status["barVisible"] or status["locked"]):
+            return False
+    except Failure:
+        if not visible:
+            return False
+    command = "bar-show" if visible else "bar-hide"
+    if noctalia("msg", command, seconds=2, parent_bound=not visible) is None:
+        return False
+    deadline = time.monotonic() + 2.5
+    confirmations = 0
+    while time.monotonic() < deadline:
+        try:
+            if native_status(require_locked=not visible)["barVisible"] is visible:
+                confirmations += 1
+                if not force_command or confirmations >= 2:
+                    return True
+            else:
+                confirmations = 0
+        except Failure:
+            confirmations = 0
+        time.sleep(.25 if force_command else .15)
+    return False
+
+
+def guarded_hide(rt, data, wake_r, wake_w):
+    # Bounded worker retains guard.lock and sentinel writer until mutating IPC
+    # finishes; its CLI is parent-death-bound if the worker itself is killed.
+    gate_r, gate_w = os.pipe2(os.O_CLOEXEC)
+    try:
+        worker = os.fork()
+    except OSError:
+        os.close(gate_r); os.close(gate_w)
+        return False
+    if worker == 0:
+        os.close(gate_w)
+        signal.set_wakeup_fd(-1)
+        os.close(wake_r); os.close(wake_w)
+        try:
+            allowed = os.read(gate_r, 1) == b"G"
+            os.close(gate_r)
+            ok = allowed and set_bar(False)
+        except (Failure, OSError):
+            ok = False
+        os._exit(0 if ok else 1)
+    os.close(gate_r)
+    try:
+        record = None
+        end = time.monotonic() + 1.5
+        while record is None and time.monotonic() < end:
+            record = process_record(worker)
+            if record is None: time.sleep(.04)
+        required(record is not None, "Hide worker identity unavailable")
+        set_state(rt, data, "starting", "Transferring visible bar", hide_worker=record)
+        os.write(gate_w, b"G")
+    finally:
+        os.close(gate_w)
+    _, result = os.waitpid(worker, 0)
+    if os.WIFSIGNALED(result):
+        # Give a request already accepted by the local server a bounded drain window.
+        time.sleep(2.1)
+    return os.waitstatus_to_exitcode(result) == 0
+
+
+def recovery_state(rt, data, phase, reason, **changes):
+    # The pre-hide journal is mandatory; failed later journal writes must not prevent native restoration.
+    try:
+        set_state(rt, data, phase, reason, **changes)
+    except OSError:
+        pass
+
+
+def recover(rt, data, reason, persistent=True, revalidate_config=None, force_show=False):
+    recovery_state(rt, data, "recovering", reason)
+    delay = 1.0
+    while rt.session_alive():
+        if data["restore"] or force_show or rt.rollback_requested(data["generation"]):
+            if not set_bar(True, force_command=data.get("transfer_pending") is True):
+                recovery_state(rt, data, "recovering", reason + "; native bar not confirmed (Island retained)")
+                if not persistent:
+                    return False
+                time.sleep(delay)
+                delay = min(30, delay * 2)
+                continue
+        elif (owned_child(data) or pending_alive(data)) and not bar_is_visible():
+            recovery_state(rt, data, "recovering", reason + "; native bar not confirmed (Island retained)")
+            if not persistent:
+                return False
+            time.sleep(delay)
+            delay = min(30, delay * 2)
+            continue
+        if not terminate_child(data):
+            recovery_state(rt, data, "recovering", reason + "; managed Island stop not confirmed")
+            if not persistent:
+                return False
+            time.sleep(delay)
+            continue
+        if revalidate_config is not None:
+            try:
+                preflight(revalidate_config, starting=True)
+                reason += "; updated dependencies pass preflight; explicit start required"
+            except Failure as error:
+                reason += f"; compatibility check: {error}"
+        recovery_state(rt, data, "fallback", reason, restore=False, child=None, guard=None, transfer_pending=False)
+        try:
+            rt.clear_rollback(data["generation"])
+        except OSError:
+            pass
+        return True
+    terminate_child(data)
+    if rt.path.is_dir():
+        recovery_state(rt, data, "fallback", "Wayland session ended; original native bar unavailable", restore=False, child=None, guard=None)
+    return False
+
+
+def emergency(rt, generation, read_fd, inherited_lock):
+    # Read end only: every descendant exec closes the supervisor's write end.
+    os.close(inherited_lock)
+    try:
+        if os.read(read_fd, 1) == b"C":
+            return
+        signal.signal(signal.SIGTERM, lambda *_: None)
+        with rt.lock("guard.lock", seconds=CONTROL_TIMEOUT):
+            try:
+                data = rt.load()
+            except (Failure, OSError):
+                if rt.session_alive(): set_bar(True, force_command=True)
+                return
+            if not data:
+                if rt.session_alive(): set_bar(True, force_command=True)
+                return
+            if data["generation"] != generation or (not data["restore"] and not owned_child(data) and not pending_alive(data) and not rt.rollback_requested(generation)):
+                return
+            data["guard"] = process_record(os.getpid())
+            recover(rt, data, "Supervisor exited unexpectedly")
+    except (Failure, OSError):
+        if rt.session_alive() and not rt.path.is_dir():
+            set_bar(True, force_command=True)
+    finally:
+        os.close(read_fd)
+
+
+def supervised(config, rt, generation):
+    with rt.lock("guard.lock", seconds=3) as guard_lock:
+        data = {"schema": 1, "generation": generation, "config": str(config), "guard": process_record(os.getpid()),
+                "child": None, "restore": False, "script": str(SCRIPT), "qs": "", "launch_pending": False, "session_stamp": rt.socket_stamp, "transfer_pending": False}
+        required(data["guard"] is not None, "Supervisor process identity unavailable")
+        set_state(rt, data, "starting", "Read-only compatibility preflight")
+        stopped = False
+        wake_r, wake_w = os.pipe2(os.O_CLOEXEC | os.O_NONBLOCK)
+        old_wakeup = signal.set_wakeup_fd(wake_w)
+
+        def stop_signal(*_):
+            nonlocal stopped
+            stopped = True
+
+        signal.signal(signal.SIGTERM, stop_signal)
+        signal.signal(signal.SIGINT, stop_signal)
+        sentinel = None
+        write_fd = None
+        child = None
+        pidfd = None
+        sentinel_fd = None
+        reason = "Activation canceled"
+        revalidate = None
+        try:
+            kwin, dependencies = preflight(config)
+            required(not stopped, "Activation canceled")
+            read_fd, write_fd = os.pipe2(os.O_CLOEXEC)
+            sentinel = os.fork()
+            if sentinel == 0:
+                os.close(write_fd)
+                signal.set_wakeup_fd(-1)
+                os.close(wake_r)
+                os.close(wake_w)
+                emergency(rt, generation, read_fd, guard_lock)
+                os._exit(0)
+            os.close(read_fd)
+            data["qs"] = executable("qs")
+            gate_r, gate_w = os.pipe2(os.O_CLOEXEC)
+            try:
+                child = subprocess.Popen([sys.executable, str(SCRIPT), "--config", str(config), "--gate-fd", str(gate_r),
+                                          "--qs-executable", data["qs"], "_launch", generation],
+                                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                         close_fds=True, pass_fds=(gate_r,))
+                os.close(gate_r); gate_r = None
+                pending = capture_child(child, data, pending=True)
+                set_state(rt, data, "starting", "Owned Island launch pending", child=pending, launch_pending=True)
+                required(owned_child(data) and sentinel_alive(sentinel) and not stopped, "Island launch canceled")
+                os.write(gate_w, b"G")
+            finally:
+                if gate_r is not None: os.close(gate_r)
+                os.close(gate_w)
+            record = capture_child(child, data)
+            set_state(rt, data, "starting", "Waiting for owned Island IPC", child=record, launch_pending=False)
+            required(owned_child(data), "Island launch identity could not be verified")
+            deadline = time.monotonic() + START_TIMEOUT
+            while True:
+                required(not stopped and owned_child(data) and sentinel_alive(sentinel), "Island or recovery sentinel exited before readiness")
+                try:
+                    health(record)
+                    break
+                except Failure as error:
+                    required(time.monotonic() < deadline, f"Island startup timeout: {error}")
+                    time.sleep(.2)
+            bar_config()
+            native = native_status()
+            required(not stopped and sentinel_alive(sentinel) and native["barVisible"] and not native["locked"], "Native state or recovery sentinel changed during startup")
+            required(kwin_owner() == kwin[0] and dependency_snapshot(kwin) == dependencies,
+                     "Dependency changed during startup")
+            # Journal before bar-hide: a crash in the hide request still restores.
+            set_state(rt, data, "starting", "Transferring visible bar", restore=True, transfer_pending=True)
+            required(guarded_hide(rt, data, wake_r, wake_w), "Native bar hide was not confirmed")
+            health(record)
+            required(not stopped and sentinel_alive(sentinel), "Activation canceled or recovery sentinel exited")
+            set_state(rt, data, "active", "Island ready; native bar hidden", sentinel=process_record(sentinel), transfer_pending=False, hide_worker=None)
+            waiter = select.poll()
+            waiter.register(wake_r, select.POLLIN)
+            try:
+                pidfd = os.pidfd_open(child.pid)
+                waiter.register(pidfd, select.POLLIN)
+            except (AttributeError, OSError):
+                pass
+            try:
+                sentinel_fd = os.pidfd_open(sentinel)
+                waiter.register(sentinel_fd, select.POLLIN)
+            except (AttributeError, OSError):
+                pass
+            until_validate = time.monotonic() + VALIDATE_INTERVAL
+            reason = "Explicit stop requested"
+            while not stopped:
+                waiter.poll(round(HEALTH_INTERVAL * 1000))
+                if stopped:
+                    break
+                required(rt.session_alive(), "Wayland session ended")
+                required(journal_intact(rt, data), "Supervisor journal disappeared or changed")
+                required(sentinel_alive(sentinel), "Recovery sentinel exited")
+                required(owned_child(data), "Managed Island process exited")
+                try:
+                    changed = kwin_owner() != kwin[0] or dependency_snapshot(kwin) != dependencies
+                except Failure:
+                    changed = True
+                if changed:
+                    revalidate = config
+                    raise Failure("Installed dependency or KWin owner changed")
+                for attempt in range(2):
+                    try:
+                        native = native_status()
+                        required(not native["barVisible"], "Native bar became visible (restart or external restore)")
+                        health(record)
+                        break
+                    except Failure:
+                        if attempt or stopped:
+                            raise
+                        waiter.poll(1000)
+                if time.monotonic() >= until_validate:
+                    validate_config()
+                    until_validate = time.monotonic() + VALIDATE_INTERVAL
+        except (Failure, OSError) as error:
+            reason = str(error) if isinstance(error, Failure) else "Controller process or local IPC error"
+        finally:
+            confirmed = False
+            try:
+                confirmed = recover(rt, data, reason, revalidate_config=revalidate)
+            finally:
+                if write_fd is not None:
+                    if confirmed:
+                        try:
+                            os.write(write_fd, b"C")
+                        except OSError:
+                            pass
+                    os.close(write_fd)
+                if sentinel and (confirmed or not rt.session_alive()):
+                    try:
+                        os.waitpid(sentinel, 0)
+                    except ChildProcessError:
+                        pass
+                if child is not None:
+                    if confirmed and data.get("child") is None and child.poll() is None:
+                        child.terminate()
+                    child.poll()
+                if pidfd is not None:
+                    os.close(pidfd)
+                if sentinel_fd is not None:
+                    os.close(sentinel_fd)
+                signal.set_wakeup_fd(old_wakeup)
+                os.close(wake_r)
+                os.close(wake_w)
+
+
+def journal_intact(rt, data):
+    try:
+        saved = rt.load()
+        return bool(saved and saved.get("generation") == data["generation"] and saved.get("restore") is True
+                    and saved.get("guard") == data.get("guard"))
+    except (Failure, OSError):
+        return False
+
+
+def show_status(rt):
+    data = rt.load()
+    if not data:
+        print("No managed Island; native bar untouched")
+        return
+    text = data.get("phase", "unknown") if owned_guard(data) else "stale" if data["restore"] else data.get("phase", "inactive")
+    print(f"{text}: {data.get('reason', 'no status')}")
+
+
+def request_stop(rt, data, force_show=False):
+    if data and owned_guard(data):
+        if force_show:
+            rt.request_rollback(data["generation"])
+        signal_owned(data["guard"], signal.SIGTERM)
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            latest = rt.load()
+            if latest and latest.get("generation") == data["generation"] and latest.get("phase") == "fallback" and not latest["restore"]:
+                if force_show and not set_bar(True):
+                    print("Island stopped; native bar restoration not confirmed", file=sys.stderr)
+                    return False
+                print("Managed Island stopped; native bar " + ("confirmed" if bar_is_visible() else "untouched or unavailable"))
+                return True
+            time.sleep(.15)
+        print("Native restoration pending; supervisor will retry. Island retained if alive.", file=sys.stderr)
+        return False
+    with rt.lock("guard.lock", seconds=3):
+        data = rt.load()
+        if data and data.get("session_stamp") is not None and rt.socket_stamp is not None and data["session_stamp"] != rt.socket_stamp:
+            if not terminate_child(data):
+                return False
+            recovery_state(rt, data, "fallback", "Prior Wayland session ended; current native bar untouched", restore=False, child=None, guard=None)
+            return set_bar(True) if force_show else True
+        if data and (data["restore"] or owned_child(data) or pending_alive(data)):
+            return recover(rt, data, "Stale managed state recovered", persistent=False, force_show=force_show)
+        if force_show:
+            return set_bar(True)
+        return True
+
+
+def start(config, rt):
+    previous = rt.load()
+    if previous and owned_guard(previous):
+        required(previous.get("config") == str(config) and previous.get("phase") == "active", "An Island supervisor is already running or recovering")
+        print("Island already active")
+        return True
+    required(request_stop(rt, previous), "Prior recovery is incomplete; run rollback")
+    generation = secrets.token_hex(16)
+    proc = subprocess.Popen([sys.executable, str(SCRIPT), "--config", str(config), "_supervise", generation],
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            start_new_session=True, close_fds=True)
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        data = rt.load()
+        if data and data.get("generation") == generation:
+            phase = data.get("phase")
+            if phase == "active" and owned_guard(data):
+                print(data["reason"])
+                return True
+            if phase in {"fallback", "recovering"}:
+                print(data.get("reason", "Activation failed"), file=sys.stderr)
+                return False
+        if proc.poll() is not None:
+            raise Failure("Supervisor exited before activation; use rollback if needed")
+        time.sleep(.15)
+    proc.terminate()
+    raise Failure("Activation timed out; supervisor requested to restore native bar")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", type=Path, default=SCRIPT.parent.parent)
+    parser.add_argument("--rollback", action="store_true", help="show native bar and stop owned Island")
+    parser.add_argument("action", nargs="?", choices=("toggle", "start", "stop", "rollback", "check", "status", "_supervise", "_launch"), default="toggle")
+    parser.add_argument("generation", nargs="?", help=argparse.SUPPRESS)
+    parser.add_argument("--gate-fd", type=int, help=argparse.SUPPRESS)
+    parser.add_argument("--qs-executable", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    config = args.config.resolve()
+    action = "rollback" if args.rollback else args.action
+    os.umask(0o077)
+    try:
+        if action == "_launch":
+            return launch_gate(config, args.generation, args.gate_fd, args.qs_executable)
+        rt = Runtime()
+        if action == "_supervise":
+            required(re.fullmatch(r"[0-9a-f]{32}", args.generation or ""), "Invalid supervisor generation")
+            supervised(config, rt, args.generation)
+            return 0
+        required(args.generation is None, "Unexpected argument")
+        if action == "status":
+            show_status(rt)
+            return 0
+        if action == "check":
+            preflight(config, starting=True)
+            print("Read-only compatibility preflight passed; actual surface still must pass start handshake")
+            return 0
+        with rt.lock("control.lock", seconds=CONTROL_TIMEOUT):
+            try:
+                data = rt.load()
+            except (Failure, OSError):
+                if action == "rollback":
+                    print("Journal invalid; restoring native bar without signaling an unknown process", file=sys.stderr)
+                    return 0 if set_bar(True) else 1
+                raise
+            if action == "toggle":
+                action = "stop" if data and (owned_guard(data) or data["restore"]) else "start"
+            if action == "start":
+                return 0 if start(config, rt) else 1
+            return 0 if request_stop(rt, data, force_show=action == "rollback") else 1
+    except (Failure, OSError) as error:
+        print(f"Tide Island: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

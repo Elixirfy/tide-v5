@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Fixture CLI, usable only with the explicit isolated supervisor test state."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import signal
+import sys
+import time
+
+if os.environ.get("TIDE_SUPERVISOR_FIXTURE") != "1":
+    raise SystemExit(2)
+path = Path(os.environ["TIDE_FIXTURE_STATE"])
+name = Path(sys.argv[0]).name
+args = sys.argv[1:]
+
+
+def transaction(change=None):
+    with path.open("r+") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)
+        state = json.load(file)
+        if change:
+            change(state)
+            file.seek(0)
+            json.dump(state, file)
+            file.truncate()
+        return state
+
+
+def event(label, change=None):
+    def update(state):
+        state["events"].append(label)
+        if change:
+            change(state)
+    return transaction(update)
+
+
+def emit(value):
+    print(json.dumps(value))
+
+
+def alive(pid):
+    if not pid:
+        return False
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(") ", 1)[1].split()[0] != "Z"
+    except OSError:
+        return False
+
+
+if name == "noctalia-kwe":
+    state = transaction()
+    if args == ["--version"]:
+        print("noctalia " + state["noctalia_version"])
+    elif args == ["config", "validate"]:
+        event("validate")
+        raise SystemExit(0 if state["config_ok"] else 1)
+    elif args == ["msg", "config-get", "bar"]:
+        if state["bad_bar"]:
+            print("not valid TOML [")
+        else:
+            print('order=["main"]\n[main]\nenabled=true')
+            print("auto_hide="+str(state["auto_hide"]).lower()+"\nsmart_auto_hide="+str(state["smart_auto_hide"]).lower())
+            if state["monitor_override"]:
+                print("[main.monitor.test]\nmatch=\"DP-1\"\nauto_hide=true")
+            if state["multiple_bars"]:
+                print("[other]\nenabled=true")
+    elif args == ["msg", "status"]:
+        def count_status(s):
+            s["status_reads"] += 1
+            if s["lock_on_status"] == s["status_reads"]: s["locked"] = True
+        state = transaction(count_status)
+        if not state["native_online"]:
+            raise SystemExit(1)
+        if state["bad_status"]:
+            print('{"barVisible":"true"}')
+        else:
+            emit({"barVisible": state["bar"], "locked": state["locked"]})
+    elif args == ["msg", "bar-show"]:
+        event("show-attempt")
+        if not state["native_online"] or state["show_fail"]:
+            raise SystemExit(1)
+        event("show", lambda s: s.update(bar=True))
+        print("ok")
+    elif args == ["msg", "bar-hide"]:
+        event("hide-attempt")
+        if not state["native_online"]:
+            raise SystemExit(1)
+        if not state["hide_fail"]:
+            if state["hide_delay"]:
+                time.sleep(state["hide_delay"])
+            event("hide", lambda s: s.update(bar=False))
+        print("ok")
+    else:
+        event("UNEXPECTED-NOCTALIA-COMMAND")
+        raise SystemExit(3)
+elif name == "busctl":
+    state = transaction()
+    if not state["kwin_online"]:
+        raise SystemExit(1)
+    if "GetNameOwner" in args:
+        emit({"type": "s", "data": [state["owner"]]})
+    elif "GetConnectionUnixProcessID" in args:
+        emit({"type": "u", "data": [int(os.environ["TIDE_FIXTURE_OWNER_PID"])]})
+    elif "GetAll" in args:
+        if state["bad_kwin"]:
+            emit({"type": "a{sv}", "data": [{}]})
+        else:
+            emit({"type": "a{sv}", "data": [{"desktops": {"type": "a(iss)", "data": [[0, "desk1", "One"], [1, "desk2", "Two"]]},
+                                            "current": {"type": "s", "data": "desk1"}}]})
+    else:
+        event("UNEXPECTED-DBUS-COMMAND")
+        raise SystemExit(3)
+elif name == "qs":
+    state = transaction()
+    if args == ["--version"]:
+        print("Quickshell " + state["qs_version"])
+    elif args[:2] == ["list", "-p"]:
+        if state["manual"] or alive(state["child"]):
+            emit([{"pid": state["child"] or 123}])
+        else:
+            print(f'No running instances for "{args[2]}/shell.qml"\nUse --all to list all instances.')
+    elif args[:2] == ["ipc", "--pid"]:
+        pid = int(args[2])
+        if pid != state["child"] or not alive(pid) or args[3:] != ["call", "island", "status"]:
+            raise SystemExit(3)
+        if state["hang_ipc"]:
+            time.sleep(4)
+            raise SystemExit(1)
+        if state["missing_ipc"] or time.monotonic() - state["start_time"] < state["ready_delay"]:
+            raise SystemExit(1)
+        event("island-status")
+        emit({"protocol": state["protocol"], "ready": True, "outputs": state["outputs"], "screen": "DP-fixture",
+              "noctalia": True, "surface": {"width": 1280, "height": 673}, "pill": {"x": 590, "y": 8, "width": 100, "height": 32},
+              "reservedTop": 52, "workspace": 1, "workspaces": 2})
+    elif args[:3] == ["--no-color", "--no-duplicate", "-p"]:
+        if alive(state["child"]):
+            raise SystemExit(1)
+        def stop(*_):
+            event("child-stop", lambda s: s.update(child=None))
+            raise SystemExit(0)
+        signal.signal(signal.SIGTERM, stop)
+        event("child-start", lambda s: s.update(child=os.getpid(), start_time=time.monotonic()))
+        while True:
+            signal.pause()
+    else:
+        event("UNEXPECTED-QS-COMMAND")
+        raise SystemExit(3)
+else:
+    raise SystemExit(3)

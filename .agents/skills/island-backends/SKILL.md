@@ -92,9 +92,32 @@ slow idle gate/backoff, stop active query while unsafe. Config
 enableNotificationIsland gates worker; available/safeToShow false or
 unsafe clears visible notification. No lock overlay, no DND bypass,
 no personal content logs. Existing Noctalia toast may coexist; don't
-disable it or steal daemon. Cloud tests use synthetic snapshots and
-helper packets, not user notifications.
+disable it or steal daemon. Expire bounded local app-label metadata only
+when an entry is due; leave the worker/gate cadence unchanged. Cloud tests
+use synthetic snapshots and helper packets, not user notifications.
 
 See [test-release](../island-test-release/SKILL.md) for fixture isolation
 and real KineticWE acceptance gate. Retain short critical safety comments
 adjacent to sensitive commands; detailed reasons live here.
+
+## Runtime bar supervisor
+
+`check` is read-only: known version family, `config validate`, effective
+bar table, KWin owner/GetAll schema, no matching QS instance. Activation
+requires one output/one visible enabled static bar, no conflicting monitor
+visibility/reserve overrides. Unknown contracts leave native bar unchanged.
+`bar-hide`/`bar-show` are runtime-only IPC; never config-set/reload or reset
+theme. Optional device/plugin failures degrade controls, not entire bar.
+
+Keep PID/start/argv identity and pidfd signaling, per-display locks,
+mandatory pre-hide recovery journal, gated child launch, and pipe-blocked
+sentinel. The bounded hide worker holds the recovery barriers until IPC
+quiesces; bind its mutating subprocess to worker death. Restore native
+first, verify, then stop only owned child. Metadata loss: native show is
+safer than signaling unknown PID. On live dependency replacement/KWin
+owner changes, restore then validate; reactivation only by explicit user
+start, no restart core/autostart. Slow health/config checks, bounded IPC
+and recovery backoff, no busy polling. Roll back before updating the
+running checkout; recheck contracts against installed versions on explicit
+start. See [official v5.8 bar IPC](https://docs.noctalia.dev/noctalia/v5.8.0/ipc/surfaces/)
+and [configuration validation](https://docs.noctalia.dev/noctalia/v5.8.0/configuration/).

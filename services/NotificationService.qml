@@ -18,7 +18,7 @@ Scope {
         const wasSafe = safeToShow;
         available = knownAvailable;
         safeToShow = false;
-        recent = [];
+        if (recent.length) recent = [];
         if (wasSafe) unsafe();
     }
 
@@ -38,15 +38,18 @@ Scope {
         available = true;
         safeToShow = true;
         retryDelay = 5000;
-        let next = recent.filter(row => Date.now() - row.timestamp <= maxAgeMs);
+        const now = Date.now();
+        let next = recent.filter(row => now - row.timestamp <= maxAgeMs);
+        let added = false;
         for (const entry of packet.arrivals.slice(-5)) {
             // Accept only bounded app label; discard all other content.
             if (!entry || typeof entry.app !== "string" || entry.app.length > 48) continue;
             const app = entry.app.replace(/[\u0000-\u001f\u007f-\u009f<>]/g, "").trim();
-            next.push({ app: app, timestamp: Date.now() });
+            next.push({ app: app, timestamp: now });
+            added = true;
             arrived(app, "", "");
         }
-        recent = next.slice(-5);
+        if (added || next.length !== recent.length) recent = next.slice(-5);
     }
 
     function start(): void {
@@ -83,9 +86,24 @@ Scope {
         interval: service.retryDelay
         onTriggered: service.start()
     }
+    // The worker's one-second arrival/safety checks are independent of this
+    // local bounded bookkeeping; wake only when an app label can expire.
+    function armExpiry(): void {
+        expiry.stop();
+        if (!enabled || !recent.length) return;
+        let oldest = recent[0].timestamp;
+        for (const row of recent) oldest = Math.min(oldest, row.timestamp);
+        expiry.interval = Math.max(1, Math.min(maxAgeMs + 1, oldest + maxAgeMs - Date.now() + 1));
+        expiry.start();
+    }
+    onRecentChanged: armExpiry()
     Timer {
-        running: service.enabled && service.recent.length > 0
-        interval: 1000; repeat: true
-        onTriggered: service.recent = service.recent.filter(row => Date.now() - row.timestamp <= service.maxAgeMs)
+        id: expiry
+        onTriggered: {
+            const now = Date.now();
+            const kept = service.recent.filter(row => now - row.timestamp <= service.maxAgeMs);
+            if (kept.length !== service.recent.length) service.recent = kept;
+            else service.armExpiry();
+        }
     }
 }

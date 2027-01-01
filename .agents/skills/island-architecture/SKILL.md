@@ -76,3 +76,16 @@ Use the state test for priority/timer regression, native shell adapter for
 geometry/IPC and input suite for component behavior; see
 [island-test-release](../island-test-release/SKILL.md). Keep code comments
 short (explain why, not what); required pragmas and safety comments stay.
+
+## Managed activation
+
+Use `scripts/tide-island` for bar replacement, direct `qs -p` for
+preview only. IPC `status` includes protocol 1, `ready`, output count,
+screen/geometry/reserve and mandatory workspace status; keep that contract
+backwards compatible. See island-backends for transactional failover.
+
+Keep app index prewarm and coalesced updates; while app browsing, tokenize
+once per query, preserve collator ordering (including ties), and release
+hidden search models. Calendar cells depend on the local day, not each
+minute. Compare ordered wallpaper paths before allocating replacement
+models; retain visual identity and thumbnail quality.

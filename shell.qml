@@ -176,6 +176,9 @@ ShellRoot {
         }
         function status(): string {
             return JSON.stringify({
+                protocol: 1,
+                ready: panel.backingWindowVisible && panel.width > 0 && islandShell.width > 0,
+                outputs: Quickshell.screens.length,
                 mode: IslandState.mode,
                 baseMode: IslandState.baseMode,
                 pinned: IslandState.pinned,

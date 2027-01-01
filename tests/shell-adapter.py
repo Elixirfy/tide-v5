@@ -90,6 +90,7 @@ suffix = '''
             surfaceW = value.surface.width;
             surfaceH = value.surface.height;
             check(api.ready(), "legacy ready() returns true after backing window visible");
+            check(value.protocol === 1 && value.ready === true && Number.isInteger(value.outputs), "supervisor health protocol in status");
             check(value.mode === "collapsed", "startup mode");
             stable("collapsed");
             check(!api.showMode("unknown") && result().mode === "collapsed", "invalid explicit mode rejected");

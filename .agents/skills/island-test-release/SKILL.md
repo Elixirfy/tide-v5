@@ -18,12 +18,15 @@ relevant suite for the change, serially if AppImage ABI/concurrency flakes:
 
 ```sh
 tests/run-state.sh
+python3 tests/test_supervisor.py
 tests/run-shell-adapter.sh .
 tests/offscreen.sh /path/to/qs
 ISLAND_TEST_APPEARANCE_ONLY=1 tests/offscreen.sh /path/to/qs
 tests/theme-test.sh /path/to/qs
 tests/scheme-test.sh /path/to/qs
 tests/run-notifications.sh
+tests/run-notification-expiry.sh
+ISLAND_PREVIEW_QML=optimization-regression.qml tests/input/render-preview.sh . /tmp/island-optimization
 node tests/calculator-test.cjs
 ISLAND_PREVIEW_LOCALE=en_US.UTF-8 tests/run-input.sh
 ISLAND_PREVIEW_LOCALE=vi_VN.UTF-8 tests/run-input.sh
@@ -71,6 +74,8 @@ For animation, separate no-capture Qt AnimationDriver/callback cadence
 from expensive screenshot/encoding. Cold launcher previously 320ms first
 callback; prewarm+coalesced model reduced fixture to ~18ms (one early
 startup 42ms gap). This is callback timing, not a guaranteed real 60 FPS.
+Compare paired uninstrumented time and PSS separately; a churn reduction
+is not a measured RAM saving.
 Test fast reversals, no duplicate clock/surface, static reserve, input
 region, and visible effect of interaction. For comment-only changes
 review diff and preserve all non-comment lines/tokens; keep pragma, license,
@@ -79,8 +84,8 @@ attribution, safety notes and string literals. No naive regex over code.
 ## Clean source release
 
 Build archive from explicit source allowlist: shell.qml, state_test.qml,
-config/components/state/services, AGENTS.md, README.md, VERIFICATION.md,
-test harnesses + small synthetic fixture inputs, and the
+config/components/state/services, scripts/tide-island, AGENTS.md, README.md,
+VERIFICATION.md, test harnesses + small synthetic fixture inputs, and the
 user-requested project-local `.agents/skills/*/SKILL.md`. No global Codex
 skills, session notes, actual wallpaper, credentials, logs, cache/run/
 .test-* dirs, compiled .pyc, AppImage, Qt/font packages or upstream source
@@ -100,11 +105,17 @@ named artifact. Superseded archive must not be presented as latest.
    etc with real devices; DND/lock/safety notification gate and real generic
    arrival; verify Wallhaven Floating and history with Tide still visible.
    Do not test irreversible system power actions.
-3. Only after user's acceptance consider switching bar. If a local toggle script already exists, verify it targets exactly
+3. Only after user's acceptance consider switching bar using
+   `scripts/tide-island check` and `start`. Verify `status`, crash/fallback
+   behavior without killing real core services, and `--rollback`. If a local toggle script already exists, verify it targets exactly
    `~/.config/quickshell/island`, not preview path. Personal toggle
    scripts are not included here. Back up old config;
    validate script, readiness/rollback and crash recovery before hiding.
-   Noctalia continues running. No autostart unless requested.
-4. Rollback: `noctalia-kwe msg bar-show`, terminate exact config instance
+   Noctalia continues running. No autostart unless requested. Before
+   updating an active checkout, rollback and confirm the native bar;
+   then update, preview, check, and explicitly start again.
+4. Rollback: `scripts/tide-island --rollback`; if IPC/state loss prevents
+   recovery, `noctalia-kwe msg bar-show` and confirm `barVisible:true` before
+   terminating an exact manually started config instance
    (Ctrl+C/qs kill -p P), or local installed toggle script --rollback if available. Never broad pkill
    or compositor restart; keep old Tide/Accordion and Wallhaven settings.

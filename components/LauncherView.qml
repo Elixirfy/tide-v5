@@ -31,25 +31,47 @@ Item {
     readonly property bool calculatorMode: searchInput.text.trim().startsWith("=")
     readonly property var result: calculatorMode
         ? Calculator.calculate(I18n.calculatorExpression(searchInput.text.trim().slice(1))) : {ok:false,value:"",error:""}
+    // Keep sorting independent of the query; release the index when not browsing apps.
+    readonly property var searchOrder: {
+        if (!active || calculatorMode) return { ordered: [], empty: [], ties: false };
+        const values = applicationSnapshot.filter(entry => entry && !entry.noDisplay && !!entry.name);
+        values.sort((a, b) => a.name.localeCompare(b.name));
+        const ties = values.some((entry, i) => i > 0 && entry.name.localeCompare(values[i - 1].name) === 0);
+        return { ordered: ties ? [] : values, empty: values.slice(0, 100), ties: ties };
+    }
     readonly property var entries: {
         if (!active || calculatorMode) return [];
         const query = searchInput.text.toLocaleLowerCase().trim();
-        const values = applicationSnapshot;
-        let found = values.filter(entry => {
-            if (entry.noDisplay || !entry.name) return false;
+        if (!query) return searchOrder.empty;
+        const words = query.split(/\s+/);
+        function matches(entry) {
             const haystack = [entry.name, entry.comment, entry.genericName, ...(entry.keywords || [])]
                 .join(" ").toLocaleLowerCase();
-            return !query || query.split(/\s+/).every(word => haystack.includes(word));
-        });
-        found.sort((a, b) => {
-            if (query) {
+            return words.every(word => haystack.includes(word));
+        }
+        if (searchOrder.ties) {
+            // QV4 sort may reorder equal display names; retain the original
+            // filtered-input ordering in that case, including app identity.
+            const found = applicationSnapshot.filter(entry => entry && !entry.noDisplay && !!entry.name && matches(entry));
+            found.sort((a, b) => {
                 const ap = a.name.toLocaleLowerCase().startsWith(query);
                 const bp = b.name.toLocaleLowerCase().startsWith(query);
-                if (ap !== bp) return ap ? -1 : 1;
+                return ap !== bp ? (ap ? -1 : 1) : a.name.localeCompare(b.name);
+            });
+            return found.slice(0, 100);
+        }
+        const prefix = [], others = [];
+        for (const entry of searchOrder.ordered) {
+            if (!entry || !matches(entry)) continue;
+            // Stable partition has the same prefix-first, locale-name order.
+            if (entry.name.toLocaleLowerCase().startsWith(query)) {
+                prefix.push(entry);
+                if (prefix.length === 100) return prefix;
+            } else if (others.length < 100) {
+                others.push(entry);
             }
-            return a.name.localeCompare(b.name);
-        });
-        return found.slice(0, 100);
+        }
+        return prefix.concat(others.slice(0, 100 - prefix.length));
     }
 
     readonly property int recommendedHeight: calculatorMode ? 160 : Math.min(424, Math.max(238, 164 + entries.length * 53))

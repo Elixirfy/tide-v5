@@ -97,16 +97,18 @@ Scope {
     }
 
     function acceptPaths(text: string): void {
-        const items = [];
+        const paths = [];
         const seen = new Set();
         for (const s of text.split("\u0000")) {
             // Reject control characters; percent-encode local path segments.
             if (!s.startsWith("/") || /[\x00-\x1f\x7f]/.test(s) || !imagePath(s) || seen.has(s)) continue;
             seen.add(s);
-            items.push({ path: s, url: fileUrl(s), name: s.slice(s.lastIndexOf("/") + 1) });
-            if (items.length >= 40) break;
+            paths.push(s);
+            if (paths.length >= 40) break;
         }
-        wallpapers = items;
+        // Reopening the picker must not rebuild an identical path model.
+        if (paths.length === wallpapers.length && paths.every((path, i) => path === wallpapers[i].path)) return;
+        wallpapers = paths.map(path => ({ path: path, url: fileUrl(path), name: path.slice(path.lastIndexOf("/") + 1) }));
     }
 
     function apply(path: string): bool {
