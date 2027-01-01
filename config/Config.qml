@@ -9,7 +9,7 @@ QtObject {
     property bool reserveSpace: true
     // Legacy theme setting retained for compatibility; the layer uses a fixed collapsed inset.
     property bool reservePanelSpace: false
-    property int windowGap: 12
+    property int windowGap: 2
     property bool followNoctaliaAccent: true
     property color accent: "#a6e2fa"
     property int hoverDelay: 90

@@ -707,3 +707,37 @@ Additional matching Fedora SF Pro Display test (installed font, synthetic
 long Vietnamese song title/artist): **77/77** wide1280 + **77/77**
 compact420 at 1.5× scale. Overview captions all untruncated, long media
 title/artist elide inside bounds. Private test directories cleaned.
+
+## Compact workarea clearance
+
+Base published `766951b1c3f6a69bdbca154224ff84ffe47c9d8863c9a535f58469fa93b66d22`.
+Read-only live Fedora 45/KineticWE 0.2.3, eDP-1 1920×1080 scale1:
+Tide reservedTop=52, collapsed pill y=7, height=33, bottom=40.
+XWayland _NET_WORKAREA=(0,52,1920,1028), active tiled frame top=62
+(after subtracting 32px decoration from the client at y=94).
+Gap thực đo từ pill thu gọn đến frame là 22px. KineticWE giữ outer
+margin 10px; không sửa GapTop/GapBetween, tile padding, pill, surface,
+mask hoặc motion. Chỉ đổi default Config.windowGap từ 12 xuống 2,
+reserve cố định 42, dự kiến frame top=52 và clearance nhìn thấy 12px;
+đây là dự kiến, chưa đọc live workarea sau activate. Guard protocol/range
+validation giữ nguyên, không hardcode reserve theo release.
+
+- Cloud focused root test 51/51, 112 mẫu geometry, reserve42/surface
+  1280×673 ổn định qua morph. Thêm assertion default clearance2,
+  legacy zoneFor cùng giá trị, gap âm clamp về 0, reserve opt-out và
+  restore. Full root cloud exit139 sau power, đã có cùng hiện tượng
+  ở base 766951b dưới Qt build6.12.0/runtime6.12.1; lưu log, không
+  khẳng định nguyên nhân chắc chắn từ cảnh báo.
+- Controller fixture reserve42/real collapsed geometry: targeted 9/9
+  start/stop/rollback, child/guard crash fallback, bar-show retry,
+  native outage/restart, dependency update, missing IPC/multiple outputs.
+  Chaos 4/4 (lock lúc hide, hotplug, reserve âm và reserve vượt surface
+  bị từ chối trước native hide). Không đổi controller production.
+- Independent matching installed Fedora Quickshell/Qt via private bwrap
+  offscreen, synthetic services/data and isolated HOME/XDG: exact archive
+  SHA256 `c374da94736db881c575f1e5be7ded468c51e9a510ee3b68be90dee00161c8ee`,
+  staged tree `1ba02ad5d1a680eca4e6e6a3e225f2aa40ef9c125f8eef5910081078557c7ac0`.
+  Full root **125/125** (496 mẫu), focused **51/51** (113 mẫu), reserve42
+  fixed, no ABI warning or crash. Independent guard regression 3/3 and
+  chaos 4/4. Temporary isolated test directories cleaned. No Wayland
+  deployment, native bar/config or user data changes from these tests.

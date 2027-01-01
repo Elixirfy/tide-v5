@@ -22,7 +22,7 @@ every document:
 ## Non-negotiable project invariants
 
 - One stable top PanelWindow, one animated/clipped pill, one shared clock.
-  Fixed compact exclusive zone (52 logical px with default tokens).
+  Fixed compact exclusive zone (42 logical px by default: 40px pill bottom + 2px clearance).
   Keep the input Region bound to the visible pill; no fullscreen input
   capture or moving reserve when morphing.
 - One state owner. Explicit panels/keyboard interactions beat passive

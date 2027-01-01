@@ -77,6 +77,24 @@ suffix = '''
             "pill fits fixed surface - " + label);
     }
 
+    function compactInset() {
+        const value = result();
+        check(value.pill.y === 7 && value.pill.height === 33 && value.reservedTop === 42
+            && value.reservedTop - (value.pill.y + value.pill.height) === 2,
+            "default compact reserve leaves exactly 2px beyond collapsed pill");
+        check(Theme.zoneFor("expanded", true, true, true) === value.reservedTop,
+            "legacy reserve helper agrees with fixed root reserve");
+        const gap = Config.windowGap;
+        Config.windowGap = -4;
+        check(result().reservedTop === value.pill.y + value.pill.height,
+            "negative extra gap cannot reserve less than the collapsed pill");
+        Config.windowGap = gap;
+        Config.reserveSpace = false;
+        check(result().reservedTop === 0, "reservation opt-out is still available");
+        Config.reserveSpace = true;
+        check(result().reservedTop === compactZone, "restored fixed default reserve");
+    }
+
     function settled(label) {
         const value = result();
         check(value.mode === label, "actual root IPC mode " + label);
@@ -95,6 +113,7 @@ suffix = '''
             check(value.protocol === 1 && value.ready === true && Number.isInteger(value.outputs), "supervisor health protocol in status");
             check(value.mode === "collapsed", "startup mode");
             stable("collapsed");
+            compactInset();
             check(!api.showMode("unknown") && result().mode === "collapsed", "invalid explicit mode rejected");
             check(!api.openPanel("bogus") && !result().handoffPending, "invalid external panel rejected");
             check(!noctalia.screenshotAvailable ? !api.openPanel("screenshot") : true,
@@ -279,6 +298,7 @@ if os.environ.get("ISLAND_TEST_NOTIFICATION_ONLY") == "1":
             check(api.ready() && value.protocol===1 && value.ready, "root health protocol");
             check(value.notificationsEnabled===true, "missing preference uses enabled Config default");
             stable("collapsed");
+            compactInset();
             check(value.mode==="collapsed" && !api.showMode("notification"), "transient notification not an IPC base mode");
             IslandState.mouseChanged(false);
             check(IslandState.notifyRich("Synthetic app", "SYN_T", "Ok", "org.example.Chat", ""),

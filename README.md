@@ -7,7 +7,9 @@ mới bằng icon ứng dụng, tiêu đề thật và phần nội dung ngắn 
 Noctalia xác minh an toàn.
 
 Giao diện theo locale hệ thống (en_US/vi_VN), màu tự cập nhật từ palette
-Noctalia, vùng reserve cố định 52 px mặc định. Theme/hình nền: di chuyển
+Noctalia, vùng reserve cố định 42 logical px mặc định (pill thu gọn kết
+thúc ở y=40, thêm 2px qua Config.windowGap). Không thay gap của KineticWE.
+Theme/hình nền: di chuyển
 bằng phím hoặc scroll để preview, Enter/Áp dụng để đổi thật, Esc/hủy để
 quay về palette hiện tại. Carousel trượt và biến hình liên tục, chuyển hướng ngay khi nhận phím/scroll
 mới. Gradient sương cố định ở hai mép, giữ rõ mục được chọn ở giữa.

@@ -34,7 +34,8 @@ Top layer Overlay, output selected by Config.monitor or first available,
 transparent entire surface except masked pill. Envelope is Theme.maxHeight
 clamped to output height; never resize it per mode. Reserve formula
 `Theme.edgeGap + Theme.heightFor("collapsed",false,false) + max(0,Config.windowGap)`
-(default 52 px) independent of mode, services and morph. If reserveSpace
+(default 42 logical px: pill bottom 40 + clearance 2) independent of mode,
+services and morph. KineticWE tiling gaps are separate. If reserveSpace
 false, reserve 0, ExclusionMode.Ignore. reservePanelSpace is legacy,
 not a second dynamic-reserve control.
 

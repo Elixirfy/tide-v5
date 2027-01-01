@@ -267,6 +267,8 @@ CASES={
  "new_protocol_version_after_update":lambda:status_incompatible({"protocol":2}),
  "pill_entirely_offscreen":lambda:status_incompatible({"pill":{"x":1300,"y":8,"width":100,"height":32}}),
  "invalid_workspace_contract":lambda:status_incompatible({"workspace":0}),
+ "negative_reserve_rejected":lambda:status_incompatible({"reservedTop":-1}),
+ "reserve_outside_surface_rejected":lambda:status_incompatible({"reservedTop":674}),
  "unknown_monitor_override_schema":invalid_effective_bar_table,
  "journal_symlink_replaced_while_active":corrupt_journal_symlink_after_active,
  "held_control_lock_serializes":locked_control_serializes,
