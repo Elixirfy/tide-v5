@@ -741,3 +741,8 @@ validation giữ nguyên, không hardcode reserve theo release.
   fixed, no ABI warning or crash. Independent guard regression 3/3 and
   chaos 4/4. Temporary isolated test directories cleaned. No Wayland
   deployment, native bar/config or user data changes from these tests.
+
+### Short-lived sender preview retention
+
+- Native Fedora observation on prior release: held synthetic D-Bus sender produced notification mode at 0.05s; disconnect at 3.01s caused immediate collapse despite enabled/safe true. Original notify-send exits immediately, explaining missed preview. No real notification payload read.
+- Core 12/12 and protocol 10/10 pass. New private-bus regression verifies accepted preview survives sender disconnect, action/close/replacement fences, history active until expiry. Production candidate not yet deployed.

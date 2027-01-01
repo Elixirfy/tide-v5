@@ -26,3 +26,5 @@ HistoryChanged is a content-free coalesced mutation pulse, not pushed
 history. Fetch snapshots only while view open and safe; cancel on hide.
 All independent packets/commands are fenced by DND epoch; local enable
 and disable both suppress until exactly matching status acknowledgment.
+
+A disconnected notification sender must not immediately terminate an accepted non-sensitive preview: retain original finite expiry (permanent detached records expire after 6 seconds), invalidate actions and old revisions, reject sender replacement/close or action routing, and refresh open history without replay or a close packet. Sensitive records remain redacted and are discarded on disconnect.
