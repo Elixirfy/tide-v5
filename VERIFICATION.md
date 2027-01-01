@@ -590,7 +590,9 @@ markup, auth redaction, DND/lock and stale generation/epoch rejection,
 native policy fail-closed, preview off/no replay, mutation pulse batching
 and exact DND epoch acknowledgment. No real user content.
 Cloud blocks AF_UNIX bind. On Fedora 45 the isolated private D-Bus integration
-suite ran **4/4** successfully before the DND epoch update (1.394s): native-enabled refusal, exact child PID,
+suite ran **4/4** successfully on the final receiver (1.375s), including
+DND enable/disable epoch acknowledgment and stale command refusal:
+native-enabled refusal, exact child PID,
 sender ownership and targeted action/close, lock/history/EOF release, and race
 where a competitor acquires after the preflight check but before atomic
 RequestName. After the competitor releases, the test verifies the name remains
@@ -606,8 +608,12 @@ Wayland activation and handback remain unverified.
   selection, responsive preview, DND, in-Island history/actions, stale epochs
   and no native history action). Default focused root 46/46, full integrated
   root pre-font change 120/120 on retry. Final independent A/B tester ran
-  baseline 120/120 twice and current 120/120 twice with the same cloud runtime,
-  52px reserved zone; earlier root attempts exited139 at varying points amid
+  baseline 120/120 twice and current 120/120 twice with the same cloud runtime.
+  After the DND/history fix, independent tester reran client 32/32 plus an
+  additional adversarial stale-history case 33/33, root 16/16, focused 46/46,
+  and final full root 120/120 on retry (471 stable sampled frames, reserve 52).
+  Broad EN/VI input each 145/145 before the DND-only fix. Earlier root attempts
+  exited139 at varying positions amid
   Qt 6.12.0 build vs 6.12.1 runtime warning. Logs retained; no claim of native
   compositor proof, direct PanelWindow exit255 without compositor.
-- Integrated legacy guard 39/39 plus chaos 26/26; isolated launcher 10/10.
+- Integrated legacy guard 39/39 plus chaos 26/26; isolated launcher 10/10 and updater 9/9.
