@@ -1039,7 +1039,7 @@ remains authoritative. No lock polling or lockscreen changes.
   with Qt 6.12.1 runtime warned of ABI mismatch; scaled VI startup and
   first final EN ACK run exited 139 (EN passed assertions through
   absent-ACK hover entry). Preserve as runtime-failure evidence, not a
-  successful check; matching-runtime VI and native regressions still needed.
+  successful check; the matching-runtime independent run below supersedes this release blocker.
 - Independent matching Fedora private D-Bus probe verified native busctl
   text monitor acknowledgement on stderr after BecomeMonitor and exact
   ActiveChanged/NameOwnerChanged header formatting, unrelated synthetic
@@ -1047,8 +1047,19 @@ remains authoritative. No lock polling or lockscreen changes.
   links and node types verified; linkGroups state -1 despite tracked links
   active, supporting link-presence classification. No host graph, actual
   media, user notification content, or private app metadata was accessed.
-  Exact final native service/EN+VI/root regression remains required at
-  source freeze. No live activation or real Wayland/input/GPU proof.
+  Exact final release `a20e5cbd138111334c2a468af656d29b9f85a86d050c308bc942ee83d475bb33`
+  independent matching Fedora **446/446**: EN privacy root 91/91, scaled
+  VI privacy root 91/91, full offscreen root 125/125, notification root
+  118/118, independent notification root 16/16 and private PipeWire graph
+  5/5. The cloud pure graph 12/12 is a separate suite. Matching-runtime
+  tests are synthetic/private-bus/offscreen, not real capture or GPU FPS.
+- After the failed login skip below, the approved guarded launcher updated the
+  user's clean Fedora checkout from 4a7bf28 to a20e5cb and started Tide in
+  independent-notification mode. Exact guard/child/sentinel identity and
+  owned health passed, native bar hidden, Noctalia PID unchanged and native
+  notification daemon remained false. No real capture/app metadata read;
+  live privacy hover and all actual Wayland capture combinations are not
+  claimed as verified.
 
 
 ### Autostart relogin recovery wait
@@ -1062,4 +1073,6 @@ remains authoritative. No lock polling or lockscreen changes.
 - Synthetic lifecycle **19/19**, including old guard settling, a concurrent
   current generation refusing, malformed stamp refusing and persistent
   pending/live prior timeout; no forced logout or native settings changes.
-  Actual next login is not yet verified.
+  Independent QA of exact fix `c6cdc044b890bffb9c4b35da2a573d21a673b163f9ccdd64b71b353c376906a3`:
+  19 official + 7 additional adversarial cases = **26/26**, no native state
+  mutation. Actual next login is not yet verified.

@@ -183,3 +183,10 @@ never desktop bus). Verify no late queued claim after competitor exits, exact ow
 PID, directed action/close, lock/history/EOF and guard/receiver kill fallback. A
 private-bus pass is not native Wayland UX/handback proof. Keep README and verification
 current and preserve the stable launcher protocol.
+
+
+Autostart relogin regression: `python3 tests/test_autostart.py` must include
+old-session recovery overlapping login, bounded pending timeout, ambiguous
+stamp refusal, current-session race, cancellation and generation-bound stop.
+Independent exact candidate QA is separate from actual login acceptance.
+Do not force a logout to prove the next login.
