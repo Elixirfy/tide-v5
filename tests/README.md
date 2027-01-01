@@ -107,3 +107,11 @@ No access to the production remote or desktop is needed.
 Run `python3 tests/test_launch.py` for the install-once external launcher
 contract; the update suite also exercises launcher + actual local Git +
 guarded controller together.
+
+Independent notification backend: run
+`/usr/bin/python3 tests/test_independent_notification_core.py` (pure policy)
+and `/usr/bin/python3 tests/test_independent_notification_protocol.py`
+(actual GLib Variants and private protocol with mocked native lock).
+`tests/run-independent-notification-dbus.sh` creates its own private
+temporary D-Bus socket and fake Noctalia CLI; it refuses any other bus
+address. Never point this integration test at the user's session.

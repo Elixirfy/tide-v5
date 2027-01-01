@@ -580,3 +580,17 @@ controller cases (same/new startup file, failed update, missing replacement,
 symlink refusal, legacy marker before/after update, relative path, wrapper inside checkout,
 default path). The update suite also covers external launcher start/no-op
 and update/restart using real local Git and a synthetic desktop.
+
+### Independent notification receiver candidate
+
+Core policy tests 10/10 and GLib Variant/private-protocol tests 6/6:
+sender-isolated replacement and close, explicit action revision fence,
+resident/expiry/duplicate handling, bounded history, one-pass native-style
+markup, auth redaction, DND/lock and stale generation/epoch rejection,
+native policy fail-closed, preview off/no replay. No real user content.
+The dedicated private-bus test code checks competing owner refusal, native
+enabled refusal, verified receiver PID, directed action/close, history and
+lock/EOF release. Cloud blocks AF_UNIX bind even for an isolated synthetic
+bus (also after scoped escalation), so this real bus suite was not run
+successfully. Actual owner handoff and native Fedora remain unverified;
+do not claim deployment readiness from fixture tests.

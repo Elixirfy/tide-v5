@@ -8,3 +8,15 @@ and validate close/change and lease;
 synthetic fixtures only.
 User preference gate uses NotificationPreference; disable stops worker and clears the lease,
 re-enable takes a new generation/baseline, never native DND.
+
+Independent notification mode is opt-in and separate from native read-only
+preview. `independent_notification_server.py` owns the FDO name only after
+the native daemon is explicitly disabled and NameHasOwner confirms free;
+RequestName flags=4 (do-not-queue, no replacement), never retries. It is an
+exact parent-bound child of guarded Tide, exits on stdin/owner loss; the
+controller alone owns handoff/handback. Do not invoke native config writes
+from this service. No native daemon preview worker in independent mode.
+Bound active 64/history 30, only in RAM, no raw image loading, no notification
+content logs; use directed sender-scoped D-Bus action/close signals and
+revision fences. Lock unavailable is unsafe; independent DND does not modify
+Noctalia DND. See backend skill for protocol/guard boundaries.

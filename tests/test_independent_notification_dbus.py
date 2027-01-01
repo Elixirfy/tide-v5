@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""Integration against an isolated dbus-run-session only; no real desktop IPC."""
+import json
+import os
+from pathlib import Path
+import select
+import stat
+import subprocess
+import tempfile
+import time
+import unittest
+
+from gi.repository import Gio, GLib
+
+ROOT = Path(__file__).resolve().parents[1]
+BUS = "org.freedesktop.Notifications"
+OBJECT = "/org/freedesktop/Notifications"
+DBUS = "org.freedesktop.DBus"
+
+
+def connection():
+    return Gio.DBusConnection.new_for_address_sync(
+        os.environ["DBUS_SESSION_BUS_ADDRESS"],
+        Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,
+        None, None)
+
+
+def call(conn, destination, path, interface, method, signature, args, result):
+    return conn.call_sync(destination, path, interface, method, GLib.Variant(signature, args),
+                          GLib.VariantType.new(result), Gio.DBusCallFlags.NO_AUTO_START, 3000, None).unpack()
+
+
+def bus(conn, method, signature, args, result):
+    return call(conn, DBUS, "/org/freedesktop/DBus", DBUS, method, signature, args, result)[0]
+
+
+class ReceiverTests(unittest.TestCase):
+    def setUp(self):
+        # Test runner must create a new private bus, not reuse a desktop session.
+        path = os.environ.get("TIDE_TEST_PRIVATE_BUS_PATH", "")
+        address = os.environ.get("DBUS_SESSION_BUS_ADDRESS", "")
+        self.assertTrue(path.startswith("/tmp/tide-private-dbus.") and path.endswith("/bus"))
+        self.assertTrue(address == "unix:path=" + path or address.startswith("unix:path=" + path + ","))
+        self.assertTrue(stat.S_ISSOCK(os.lstat(path).st_mode))
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = Path(self.tmp.name)
+        self.fixture = self.path / "noctalia-kwe"
+        self.lock = self.path / "locked"
+        self.enabled = self.path / "enabled"
+        self.lock.write_text("false")
+        self.enabled.write_text("false")
+        self.fixture.write_text('''#!/bin/sh
+case "$*" in
+  'msg config-get notification.enable_daemon') cat "$TIDE_TEST_ENABLED" ;;
+  'msg config-get notification') printf 'enable_daemon='; tr -d '\\n' < "$TIDE_TEST_ENABLED"; printf '\\nmonitors=[]\\nfollow_focused_output=false\\n' ;;
+  'msg status') printf '{"locked":'; tr -d '\\n' < "$TIDE_TEST_LOCK"; printf '}\\n' ;;
+  *) exit 1 ;;
+esac
+''')
+        self.fixture.chmod(0o700)
+        self.env = dict(os.environ, PATH=str(self.path) + ":" + os.environ["PATH"],
+                        TIDE_TEST_LOCK=str(self.lock), TIDE_TEST_ENABLED=str(self.enabled),
+                        TIDE_INDEPENDENT_NOTIFICATIONS="1", HOME=str(self.path), XDG_DATA_HOME=str(self.path))
+        self.a, self.b = connection(), connection()
+        self.addCleanup(self.a.close_sync, None)
+        self.addCleanup(self.b.close_sync, None)
+        self.assertFalse(bus(self.a, "NameHasOwner", "(s)", (BUS,), "(b)"))
+        self.worker = None
+
+    def launch(self):
+        self.worker = subprocess.Popen(["/usr/bin/python3", str(ROOT / "services/independent_notification_server.py"), "42"],
+                                       env=self.env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                       bufsize=0)
+        self.buffer = b""
+        self.addCleanup(self.clean_worker)
+
+    def clean_worker(self):
+        if self.worker.poll() is None:
+            self.worker.terminate()
+        try:
+            self.worker.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            self.worker.kill()
+            self.worker.communicate()
+
+    def command(self, **msg):
+        self.worker.stdin.write((json.dumps(dict(generation=42, **msg)) + "\n").encode())
+        self.worker.stdin.flush()
+
+    def packet(self, predicate, timeout=6):
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            if b"\n" in self.buffer:
+                line, self.buffer = self.buffer.split(b"\n", 1)
+                obj = json.loads(line)
+                if predicate(obj):
+                    return obj
+                continue
+            ready, _, _ = select.select([self.worker.stdout], [], [], max(0, end-time.monotonic()))
+            if ready:
+                chunk = os.read(self.worker.stdout.fileno(), 65536)
+                self.assertTrue(chunk, ("worker exit", self.worker.poll(), self.worker.stderr.read()[:200]))
+                self.buffer += chunk
+        self.fail("packet timeout")
+
+    def notify(self, conn, replaces=0, title="Synthetic", body="<b>fixture</b>", actions=("open", "Open")):
+        return call(conn, BUS, OBJECT, BUS, "Notify", "(susssasa{sv}i)",
+                    ("Example", replaces, "", title, body, actions, {"desktop-entry": GLib.Variant("s", "org.example.App")}, 0), "(u)")[0]
+
+    def test_single_owner_refuses_competitor(self):
+        self.assertEqual(bus(self.a, "RequestName", "(su)", (BUS, 4), "(u)"), 1)
+        self.launch()
+        self.assertEqual(self.worker.wait(timeout=5), 1)
+        self.assertEqual(bus(self.a, "GetNameOwner", "(s)", (BUS,), "(s)"), self.a.get_unique_name())
+        bus(self.a, "ReleaseName", "(s)", (BUS,), "(u)")
+
+    def test_native_enabled_refused(self):
+        self.enabled.write_text("true")
+        self.launch()
+        self.assertEqual(self.worker.wait(timeout=5), 1)
+        self.assertFalse(bus(self.a, "NameHasOwner", "(s)", (BUS,), "(b)"))
+
+    def test_owned_sender_and_parent_release(self):
+        self.launch()
+        ready = self.packet(lambda p: p.get("type") == "status" and p.get("safeToShow"))
+        self.assertTrue(ready["available"])
+        owner = bus(self.a, "GetNameOwner", "(s)", (BUS,), "(s)")
+        self.assertEqual(bus(self.a, "GetConnectionUnixProcessID", "(s)", (owner,), "(u)"), self.worker.pid)
+        self.command(op="preview", enabled=True, previewEpoch=1)
+        # Give private pipe command a scheduling turn before D-Bus sends.
+        time.sleep(.2)
+        first = self.notify(self.a)
+        packet = self.packet(lambda p: p.get("type") == "preview" and p.get("id") == first)
+        self.assertEqual(packet["body"], "fixture")
+        self.assertEqual(packet["previewEpoch"], 1)
+        second = self.notify(self.b, first, "Other fixture")
+        self.assertNotEqual(first, second)
+        with self.assertRaises(GLib.Error):
+            call(self.b, BUS, OBJECT, BUS, "CloseNotification", "(u)", (first,), "()")
+        signals_a, signals_b = [], []
+        def signal_handler(_conn, _sender, _path, _iface, name, params, target):
+            target.append((name, params.unpack()))
+        for conn, lst in [(self.a, signals_a), (self.b, signals_b)]:
+            conn.signal_subscribe(None, BUS, None, OBJECT, None, Gio.DBusSignalFlags.NONE, signal_handler, lst)
+        self.command(op="invoke", id=first, revision=1, key="open")
+        until = time.monotonic() + 3
+        while time.monotonic() < until and len(signals_a) < 2:
+            GLib.MainContext.default().iteration(False)
+            time.sleep(.02)
+        self.assertIn(("ActionInvoked", (first, "open")), signals_a)
+        self.assertIn(("NotificationClosed", (first, 2)), signals_a)
+        self.assertEqual(signals_b, [])
+        self.command(op="history", historyEpoch=1)
+        history = self.packet(lambda p: p.get("type") == "history")
+        self.assertEqual(history["historyEpoch"], 1)
+        self.assertEqual(len(history["entries"]), 2)
+        self.lock.write_text("true")
+        self.packet(lambda p: p.get("type") == "status" and not p.get("safeToShow"))
+        self.command(op="history", historyEpoch=2)
+        self.assertEqual(self.packet(lambda p: p.get("type") == "history")["entries"], [])
+        self.worker.stdin.close()
+        self.worker.wait(timeout=5)
+        self.worker.stdin = None
+        self.assertFalse(bus(self.a, "NameHasOwner", "(s)", (BUS,), "(b)"))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

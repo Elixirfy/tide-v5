@@ -158,3 +158,60 @@ and recovery backoff, no busy polling. Roll back before updating the
 running checkout; recheck contracts against installed versions on explicit
 start. See [official v5.8 bar IPC](https://docs.noctalia.dev/noctalia/v5.8.0/ipc/surfaces/)
 and [configuration validation](https://docs.noctalia.dev/noctalia/v5.8.0/configuration/).
+
+## Separate opt-in FDO notification receiver
+
+Native read-only mode remains the default. Noctalia's
+`notification.enable_daemon=false` detaches its D-Bus service during reload,
+not the shell/core or internal notifications. The guarded controller is
+responsible for explicit transactional handoff and release/handback;
+the Python receiver never changes Noctalia settings. Do not confuse native
+DND with bus ownership or independent DND.
+
+Do not use Quickshell 0.3.2 NotificationServer for this mode: its
+[server.cpp](https://github.com/quickshell-mirror/quickshell/blob/v0.3.2/src/services/notifications/server.cpp)
+singleton outlives QML Loader, retries whenever the bus name becomes free,
+and lacks sender identity in replacement/close/action handling. Its
+notification implementation decodes image hints before QML policy.
+Instead `independent_notification_server.py` uses already installed Python
+Gio/GLib, confirms explicit opt-in environment, native daemon disabled,
+no unsupported custom filter/monitor routing and exact NameHasOwner=false;
+RequestName DO_NOT_QUEUE only, verify unique owner, no replacement or
+auto-retry. Guard verifies exact child PID and parent. Lifetime is bound
+to parent by Linux PR_SET_PDEATHSIG, plus stdin EOF and bus owner loss.
+Never restore native daemon until independent process and FDO name have
+both released; KDE Noctalia may request ReplaceExisting.
+
+Core behavior: sender-specific IDs/replacement/close, one-second duplicate
+window, default 6000ms/explicit expiry/permanent subject to active cap64,
+six bounded action pairs, resident action remains active. Directed
+NotificationClosed/ActionInvoked, action only by explicit UI choice and
+current revision; no inline replies, URLs, image decoding, activation token
+or sound support. Body sanitizer follows vendored Noctalia 5.8
+StringUtils::sanitizeMarkup (only known FDO tags and five entities, one
+pass); rendering remains PlainText. Do not interpret app icon/image path
+or arbitrary hint variants. Use installed desktop entry identity and
+redact explicit auth content/source. Payload above 1 MiB rejected. RAM
+history max30 sanitized entries; low urgency/transient entries appear
+only while active, auth messages excluded from history/UI. No history
+migration, persistence, real message content fixtures or content logs.
+
+Private child pipes only, JSON line object with generation and sequence.
+Receiver emits status {available,safeToShow,dnd} as a heartbeat, preview
+{id,revision,previewEpoch,app,title,body,desktopEntry,verifiedIcon}, close
+{id}, history {historyEpoch,entries} only on explicit request. Each row
+includes revision, active and bounded action key/label pairs. Newest
+history rows win under 60KiB serialized cap. Commands carry generation
+and explicit op: preview(enabled,previewEpoch), history(historyEpoch),
+dismiss(id,revision), invoke(id,revision,key), dnd(enabled), clear.
+Reject stale generation/epochs/revisions, malformed/oversized lines;
+bounded nonblocking output fails closed on stalled reader. No automatic
+restart after unexpected receiver exit. Preview toggle doesn't transfer
+ownership or discard history. Independent DND defaults off; no content
+emitted while locked, lock unavailable or independent DND on, clear
+preview immediately when observed unsafe. Lock uses bounded native status
+samples (about 1s, fresh before explicit actions); a lock entirely
+between samples cannot be detected. Native DND can remain on for internal
+native popup suppression. Changing native filter/routing or daemon
+setting exits receiver rather than competing. Native old history remains
+Noctalia-owned, new independent messages aren't copied to it.
