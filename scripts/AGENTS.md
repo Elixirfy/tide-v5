@@ -43,3 +43,5 @@ with accurate behavior, usage, tests, limitations and current status before
 commit/push. Every AGENTS.md we create repeats this rule. Put explanations
 and notes in centralized Markdown; keep code comments minimal, preserving
 safety-critical comments and non-obvious invariants. See [documentation discipline](../.agents/skills/documentation-discipline/SKILL.md).
+
+A stamped prior-session activation with live/pending recovery can overlap login: wait within the existing readiness deadline without signaling it. Never wait/adopt a current-session or ambiguous activation. Only ordinary controller recovery may retire a settled, distinct prior journal.

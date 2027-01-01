@@ -1049,3 +1049,17 @@ remains authoritative. No lock polling or lockscreen changes.
   media, user notification content, or private app metadata was accessed.
   Exact final native service/EN+VI/root regression remains required at
   source freeze. No live activation or real Wayland/input/GPU proof.
+
+
+### Autostart relogin recovery wait
+- Actual Fedora login: enabled unit ran but immediately skipped because prior
+  activation still existed; new Wayland socket stamp differed from prior
+  fallback journal and all old processes were gone by inspection. Native
+  shell continued and the existing guarded manual start succeeded.
+- A distinct, valid prior socket stamp with lingering recovery now waits
+  within the existing 60s readiness deadline without signaling or adopting
+  the old guard. Current/ambiguous generation still refuses immediately.
+- Synthetic lifecycle **19/19**, including old guard settling, a concurrent
+  current generation refusing, malformed stamp refusing and persistent
+  pending/live prior timeout; no forced logout or native settings changes.
+  Actual next login is not yet verified.

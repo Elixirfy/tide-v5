@@ -153,8 +153,32 @@ class AutostartTests(unittest.TestCase):
             with self.subTest(extra=extra):
                 self.rt.load.return_value={"restore":True,"session_stamp":(9,9),**extra}
                 self.controller["same_process"]=lambda r:bool(r)
-                self.assertEqual(main(),0)
+                with patch("time.monotonic",side_effect=[0,1,61]):
+                    self.assertEqual(main(),0)
                 subprocess.Popen.assert_not_called()
+
+    def test_prior_session_recovery_overlaps_login(self):
+        import subprocess
+        busy={"restore":True,"guard":{"pid":123},"session_stamp":(9,9)}
+        settled={"restore":False,"session_stamp":(9,9)}
+        self.rt.load.side_effect=[busy,busy,settled,settled]
+        self.assertEqual(main(),0)
+        subprocess.Popen.assert_called_once()
+        self.controller["request_stop"].assert_not_called()
+
+    def test_prior_session_wait_never_adopts_current_generation(self):
+        import subprocess
+        busy={"restore":True,"guard":{"pid":123},"session_stamp":(9,9)}
+        current=dict(busy,session_stamp=(1,2))
+        self.rt.load.side_effect=[busy,current]
+        self.assertEqual(main(),0)
+        subprocess.Popen.assert_not_called()
+
+    def test_ambiguous_stamp_does_not_wait_or_start(self):
+        import subprocess
+        self.rt.load.return_value={"restore":True,"guard":{"pid":123},"session_stamp":"malformed"}
+        self.assertEqual(main(),0)
+        subprocess.Popen.assert_not_called()
 
     def test_stop_checks_generation_after_lock_acquisition(self):
         data={"guard":{"pid":123},"generation":"a"*32,"config":str(ROOT),"session_stamp":(1,2)}

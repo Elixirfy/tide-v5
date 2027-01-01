@@ -99,6 +99,15 @@ def exact_owned(data, rt, generation, group):
             and data.get("session_stamp") == rt.socket_stamp)
 
 
+def prior_session(data, rt):
+    def stamp(value):
+        return (isinstance(value, (list, tuple)) and len(value) == 2
+                and all(type(part) is int and part >= 0 for part in value))
+    previous = data.get("session_stamp") if data else None
+    current = rt.socket_stamp
+    return stamp(previous) and stamp(current) and tuple(previous) != tuple(current)
+
+
 def existing_activation(data, rt):
     if not data:
         return False
@@ -108,10 +117,8 @@ def existing_activation(data, rt):
     if C["owned_guard"](data) or C["owned_child"](data) or C["pending_alive"](data):
         return True
     if data["restore"]:
-        previous = data.get("session_stamp")
         # Only the controller may retire a known prior Wayland generation.
-        return not (previous is not None and rt.socket_stamp is not None
-                    and previous != rt.socket_stamp
+        return not (prior_session(data, rt)
                     and not data.get("launch_pending") and not data.get("transfer_pending"))
     return False
 
@@ -162,7 +169,12 @@ def main():
             rt = C["Runtime"]()
             data = rt.load()
             if existing_activation(data, rt):
-                # A user activation already exists; never adopt or stop it.
+                if prior_session(data, rt):
+                    # Prior guard/sentinel recovery may overlap the next login.
+                    # Wait within the same readiness deadline, never signal it.
+                    time.sleep(1)
+                    continue
+                # A current or ambiguous user activation already exists.
                 print("Tide autostart skipped: an Island activation already exists")
                 return 0
             if native_ready(identity):
