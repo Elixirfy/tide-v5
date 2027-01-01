@@ -883,3 +883,30 @@ No backend, native wallpaper configuration or reserve change.
   desktop wallpaper writes or reads. Live resolved selected directory
   audit confirms five supported direct regular readable images, current
   inside; no actual image names or content inspected.
+
+
+## Notification preview typography
+
+Base `39269b08daa3037659f0b1402725a072af3d1d1762a36f2d4ae9b118806f5aa6`.
+The previous summary/title measured 14px and body 12px vs actual idle clock
+15px. Share Theme.idleClockSize (15 logical px) between the idle clock,
+both rendered preview labels, and their independent TextMetrics; keep the
+platform system font, title weight, PlainText, single title and two-line
+body elision, content-driven width 248–560/screen clamp, height 78 and
+reserve42. No history/backend/notification privacy or motion changes.
+
+- Same actual root focused synthetic fixture EN baseline **103/108**:
+  exactly five font mismatch assertions (short, medium, long, body-only,
+  generic), measured 15/14/12. Candidate **108/108**, all 15/15/15.
+  Width examples 248/325/560 px with 78px height.
+- Compact Vietnamese locale, logical width420, Qt scale1.5 candidate
+  **108/108** on retry; measured same shared 15px, short/medium/long
+  widths248/323/404. First run verified the five font/geometry cases
+  without assertion failure then exited139 in the existing cloud
+  Qt6.12.0-build/6.12.1-runtime mismatch environment. Preserved failure
+  log, no certain cause inferred from warning alone. Wide and compact
+  confirmed actual text bounds, no overlap, title/body ellipsis, locale,
+  fixed reserve/mask geometry bindings and unchanged privacy.
+- Cloud Quickshell software offscreen uses system fallback Sans Serif and
+  test-only clip substitute; matching installed Fedora runtime/system
+  font and real compositor input remain separate QA.

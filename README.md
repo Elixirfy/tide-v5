@@ -4,7 +4,8 @@ Dynamic Island kiểu Dynamite cho KineticWE/Noctalia trên Fedora. Một pill
 animate từ đồng hồ sang overview, Control Center, workspace, launcher,
 calculator, lịch, timer, theme, hình nền và menu nguồn. Preview thông báo
 mới bằng icon ứng dụng, tiêu đề thật và phần nội dung ngắn khi gate
-Noctalia xác minh an toàn.
+Noctalia xác minh an toàn. Cả tiêu đề và nội dung có cỡ chữ 15 logical px
+như đồng hồ idle, giữ title một dòng, body tối đa hai dòng và elide.
 
 Giao diện theo locale hệ thống (en_US/vi_VN), màu tự cập nhật từ palette
 Noctalia, vùng reserve cố định 42 logical px mặc định (pill thu gọn kết

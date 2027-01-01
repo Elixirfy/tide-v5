@@ -15,7 +15,7 @@ def replace_once(old, new):
     s = s.replace(old, new, 1)
 
 replace_once("    PanelWindow {", "    FloatingWindow {")
-replace_once("        anchors { top: true; left: true; right: true }", "        implicitWidth: 1280")
+replace_once("        anchors { top: true; left: true; right: true }", "        implicitWidth: Number(Quickshell.env(\"ISLAND_TEST_ADAPTER_WIDTH\") || 1280)")
 replace_once("        exclusionMode: Config.reserveSpace ? ExclusionMode.Normal : ExclusionMode.Ignore\n", "")
 replace_once("        exclusiveZone: reservedZone\n", "")
 s, n = re.subn(r"^        WlrLayershell\.[^\n]*\n", "", s, flags=re.M)
@@ -289,6 +289,75 @@ if os.environ.get("ISLAND_TEST_NOTIFICATION_ONLY") == "1":
     start = suffix.index("    property var checks: [")
     end = suffix.index("\n    function next()", start)
     suffix = suffix[:start] + '''
+    property int idleTextSize: 0
+    property string idleTextFamily: ""
+    TextMetrics { id: expectedTitle }
+    TextMetrics { id: expectedBody }
+
+    function namedItem(item, name) {
+        if (!item) return null;
+        if (item.objectName === name) return item;
+        for (const child of item.children || []) {
+            const found = namedItem(child, name);
+            if (found) return found;
+        }
+        return null;
+    }
+
+    function visibleText(item, text) {
+        if (!item || !item.visible || item.opacity < 0.01) return null;
+        if (item.text === text) return item;
+        for (const child of item.children || []) {
+            const found = visibleText(child, text);
+            if (found) return found;
+        }
+        return null;
+    }
+
+    function fontPreview(label, titleVisible, bodyVisible, truncated) {
+        const title = namedItem(islandShell, "notification-title");
+        const body = namedItem(islandShell, "notification-body");
+        check(!!title && !!body, "actual notification text labels - " + label);
+        if (!title || !body) return;
+        check(idleTextSize === 15 && title.font.pixelSize === idleTextSize && body.font.pixelSize === idleTextSize,
+            "title and body equal measured idle clock font size - " + label);
+        check(title.font.family === idleTextFamily && body.font.family === idleTextFamily,
+            "notification retains idle system font family - " + label);
+        check(title.visible === titleVisible && body.visible === bodyVisible,
+            "only available summary/body visible - " + label);
+        check(title.textFormat === Text.PlainText && body.textFormat === Text.PlainText &&
+            title.elide === Text.ElideRight && body.elide === Text.ElideRight &&
+            body.maximumLineCount === 2 && body.wrapMode === Text.Wrap,
+            "plain text + intended elision and two-line cap - " + label);
+        const bounds = item => {
+            const pos = item.mapToItem(islandShell, 0, 0);
+            return pos.x >= -1 && pos.y >= -1 && pos.x + item.width <= islandShell.width + 1
+                && pos.y + item.height <= islandShell.height + 1 && item.contentHeight <= item.height + 1;
+        };
+        check((!titleVisible || bounds(title)) && (!bodyVisible || bounds(body)),
+            "all visible notification text fits the actual pill - " + label);
+        check(!titleVisible || title.lineCount === 1, "title one line - " + label);
+        check(!bodyVisible || (body.lineCount >= 1 && body.lineCount <= 2), "body no more than two lines - " + label);
+        if (titleVisible && bodyVisible) {
+            const top = title.mapToItem(islandShell, 0, 0);
+            const bottom = body.mapToItem(islandShell, 0, 0);
+            check(bottom.y >= top.y + title.height - 1, "summary/body do not overlap - " + label);
+        }
+        if (truncated) check(title.truncated && body.truncated && body.lineCount === 2,
+            "long summary and body really elide at the measured width");
+        expectedTitle.font = title.font;
+        expectedTitle.text = title.text;
+        expectedBody.font = body.font;
+        expectedBody.text = body.text;
+        const target = Math.min(surfaceW - 16, Math.max(248, Math.min(560,
+            Math.ceil(124 + Math.max(expectedTitle.advanceWidth, expectedBody.advanceWidth)))));
+        check(Math.abs(islandShell.width - target) < 1, "width uses rendered fonts with minimum/maximum clamp - " + label);
+        check(!visibleText(islandShell, "Synthetic app"), "app name never displayed - " + label);
+        console.log("NOTIFICATION_FONT", label, "idle", idleTextSize, "title", title.font.pixelSize,
+            "body", body.font.pixelSize, "family", idleTextFamily, "locale", I18n.language,
+            "pill", islandShell.width, islandShell.height, "lineCounts", title.lineCount, body.lineCount);
+    }
+
     property var checks: [
         { delay: 650, run: function() {
             const value = result();
@@ -300,6 +369,10 @@ if os.environ.get("ISLAND_TEST_NOTIFICATION_ONLY") == "1":
             stable("collapsed");
             compactInset();
             check(value.mode==="collapsed" && !api.showMode("notification"), "transient notification not an IPC base mode");
+            const idle = namedItem(islandShell, "island-clock") || visibleText(islandShell, I18n.clock(islandShell.now));
+            idleTextSize = idle ? idle.font.pixelSize : 0;
+            idleTextFamily = idle ? idle.font.family : "";
+            check(!!idle && idle.visible && idleTextSize === 15, "actual idle clock has 15 logical px");
             IslandState.mouseChanged(false);
             check(IslandState.notifyRich("Synthetic app", "SYN_T", "Ok", "org.example.Chat", ""),
                 "synthetic short notification accepted");
@@ -309,17 +382,39 @@ if os.environ.get("ISLAND_TEST_NOTIFICATION_ONLY") == "1":
             check(value.mode==="notification" && value.notificationActive && value.pill.width===248 && value.pill.height===78,
                 "short content uses minimum horizontal width");
             stable("short preview");
+            fontPreview("short", true, true, false);
             check(!api.status().includes("SYN_T") && !api.status().includes("Synthetic app")
                 && !api.status().includes("org.example.Chat"), "status excludes app title and desktop identity");
-            IslandState.notifyRich("Synthetic app", "SYNTHETIC_STATUS_TITLE",
-                "SYNTHETIC_STATUS_BODY " + "Long natural language excerpt. ".repeat(9), "org.example.Chat", "");
+            IslandState.notifyRich("Synthetic app", I18n.language==="vi" ? "Tài liệu đã cập nhật" : "Document has been updated",
+                I18n.language==="vi" ? "Bản mới đã sẵn sàng để xem." : "New version is ready to view.", "org.example.Chat", "");
+        } },
+        { delay: Theme.motion + 120, run: function() {
+            fontPreview("medium", true, true, false);
+            check(islandShell.width>248 && islandShell.width<Math.min(560,surfaceW-16),
+                "medium content uses content-driven intermediate width");
+            IslandState.notifyRich("Synthetic app", "SYNTHETIC_STATUS_TITLE " +
+                (I18n.language==="vi" ? "Thông tin mới dành cho cả nhóm ".repeat(4) : "Long group update for everyone ".repeat(4)),
+                "SYNTHETIC_STATUS_BODY " +
+                (I18n.language==="vi" ? "Vui lòng xem lại tài liệu tiếng Việt với nhiều dấu. ".repeat(7) : "Long natural language excerpt for everyone. ".repeat(9)),
+                "org.example.Chat", "");
         } },
         { delay: Theme.motion + 120, run: function() {
             const value = result();
-            check(value.mode==="notification" && value.pill.width===560 && value.pill.height===78,
+            check(value.mode==="notification" && value.pill.width===Math.min(560,surfaceW-16) && value.pill.height===78,
                 "long content clamps width and retains height");
             stable("long preview");
+            fontPreview("long", true, true, true);
             check(!api.status().includes("SYNTHETIC_STATUS_BODY"), "status excludes body");
+            IslandState.notifyRich("Synthetic app", "", I18n.language==="vi" ? "Đã gửi một ảnh" : "Sent an image", "org.example.Chat", "");
+        } },
+        { delay: Theme.motion + 120, run: function() {
+            fontPreview("body-only", false, true, false);
+            IslandState.notifyRich("Synthetic app", "", "", "org.example.Chat", "");
+        } },
+        { delay: Theme.motion + 120, run: function() {
+            fontPreview("generic", true, false, false);
+            const title = namedItem(islandShell,"notification-title");
+            check(!!title && title.text===I18n.tr("New notification"), "generic fallback follows system locale");
             check(api.openPanel("notifications"), "explicit notification history handoff accepted");
             check(!IslandState.notificationActive && !IslandState.notificationTitle && !IslandState.notificationBody,
                 "handoff clears text immediately");

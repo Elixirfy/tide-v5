@@ -362,6 +362,7 @@ ClippingRectangle {
     // This single clock stays mounted through every morph.
     Text {
         id: clockLabel
+        objectName: "island-clock"
         z: 2
         text: I18n.clock(shell.now)
         x: ((shell.width - width) / 2 + shell.clockCompactOffset) * (1 - shell.clockDock)
@@ -371,7 +372,7 @@ ClippingRectangle {
         color: clockHover.hovered && !shell.resting ? Theme.accent : Theme.text
         font.family: Theme.displayFont
         font.weight: Font.DemiBold
-        font.pixelSize: shell.resting ? 15 : shell.mode === "controlCenter" ? 21 : 36
+        font.pixelSize: shell.resting ? Theme.idleClockSize : shell.mode === "controlCenter" ? 21 : 36
         font.letterSpacing: shell.resting ? 0.35 : -0.5
         opacity: shell.clockShown ? 1 : 0
         visible: opacity > 0

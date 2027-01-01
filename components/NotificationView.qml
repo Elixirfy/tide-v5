@@ -48,12 +48,12 @@ Item {
     TextMetrics {
         id: titleMetrics
         text: notification.displayTitle
-        font.family: Theme.bodyFont; font.pixelSize: 14; font.weight: Font.DemiBold
+        font.family: Theme.bodyFont; font.pixelSize: Theme.idleClockSize; font.weight: Font.DemiBold
     }
     TextMetrics {
         id: bodyMetrics
         text: notification.body
-        font.family: Theme.bodyFont; font.pixelSize: 12
+        font.family: Theme.bodyFont; font.pixelSize: Theme.idleClockSize
     }
 
     RowLayout {
@@ -106,7 +106,7 @@ Item {
                         textFormat: Text.PlainText
                         color: Theme.text
                         font.family: Theme.bodyFont
-                        font.pixelSize: 14
+                        font.pixelSize: Theme.idleClockSize
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
                     }
@@ -118,7 +118,7 @@ Item {
                         textFormat: Text.PlainText
                         color: Theme.muted
                         font.family: Theme.bodyFont
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.idleClockSize
                         wrapMode: Text.Wrap
                         maximumLineCount: 2
                         elide: Text.ElideRight
