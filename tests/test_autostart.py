@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Autostart lifecycle tests, no actual bus/systemd/session changes."""
+from contextlib import nullcontext
 import os
 from pathlib import Path
 import runpy
@@ -16,6 +17,7 @@ Failure=M["Failure"]
 class AutostartTests(unittest.TestCase):
     def setUp(self):
         self.rt=Mock()
+        self.rt.lock.side_effect=lambda *args, **kwargs: nullcontext()
         self.rt.load.return_value=None
         self.rt.session_alive.return_value=True
         self.rt.socket_stamp=(1,2)
@@ -28,7 +30,7 @@ class AutostartTests(unittest.TestCase):
             "Runtime":Mock(return_value=self.rt), "owned_guard":lambda d: bool(d and d.get("guard")),
             "owned_child":lambda d:False, "pending_alive":lambda d:False,
             "independent_preflight":Mock(), "idle_instance":Mock(return_value=True),
-            "same_process":lambda r:False,
+            "same_process":lambda r:False, "request_stop":Mock(),
         }
         self.patches=[
             patch.dict(os.environ,{"XDG_SESSION_TYPE":"wayland","XDG_CURRENT_DESKTOP":"KineticWE","XDG_SESSION_DESKTOP":"KineticWE"}),
@@ -100,7 +102,9 @@ class AutostartTests(unittest.TestCase):
         with patch("signal.signal",side_effect=lambda number,fn:callbacks.update({number:fn})), patch("subprocess.run") as run:
             self.assertEqual(main(),0)
             self.child.terminate.assert_called_once()
-            run.assert_called_once_with([str(ROOT/"scripts/tide-island"),"stop"],stdin=subprocess.DEVNULL,timeout=40)
+            self.controller["request_stop"].assert_called_once_with(self.rt,data)
+            self.rt.lock.assert_called_once_with("control.lock",seconds=3)
+            run.assert_not_called()
 
     def test_sigterm_never_stops_different_generation(self):
         import signal
@@ -115,7 +119,52 @@ class AutostartTests(unittest.TestCase):
         self.child.wait.side_effect=wait
         with patch("signal.signal",side_effect=lambda number,fn:callbacks.update({number:fn})), patch("subprocess.run") as run:
             self.assertEqual(main(),0)
+            self.controller["request_stop"].assert_not_called()
             run.assert_not_called()
+
+    def test_cancel_during_preflight_never_spawns(self):
+        import signal, subprocess
+        callbacks={}
+        self.controller["independent_preflight"].side_effect=lambda **kw:callbacks[signal.SIGTERM]()
+        with patch("signal.signal",side_effect=lambda number,fn:callbacks.update({number:fn})):
+            self.assertEqual(main(),0)
+            subprocess.Popen.assert_not_called()
+
+    def test_cancel_during_popen_terminates_frontend(self):
+        import signal, subprocess
+        callbacks={}
+        self.child.poll.return_value=None
+        def spawn(*args,**kwargs):
+            callbacks[signal.SIGTERM]()
+            return self.child
+        subprocess.Popen.side_effect=spawn
+        with patch("signal.signal",side_effect=lambda number,fn:callbacks.update({number:fn})):
+            self.assertEqual(main(),0)
+            self.child.terminate.assert_called_once()
+
+    def test_stale_prior_session_restore_permits_controller_recovery(self):
+        self.rt.load.return_value={"restore":True,"session_stamp":(9,9)}
+        self.assertEqual(main(),0)
+        self.child.wait.assert_called_once()
+
+    def test_stale_prior_session_with_pending_or_live_process_refuses(self):
+        import subprocess
+        for extra in ({"transfer_pending":True},{"launch_pending":True},{"sentinel":{"pid":123}}):
+            with self.subTest(extra=extra):
+                self.rt.load.return_value={"restore":True,"session_stamp":(9,9),**extra}
+                self.controller["same_process"]=lambda r:bool(r)
+                self.assertEqual(main(),0)
+                subprocess.Popen.assert_not_called()
+
+    def test_stop_checks_generation_after_lock_acquisition(self):
+        data={"guard":{"pid":123},"generation":"a"*32,"config":str(ROOT),"session_stamp":(1,2)}
+        self.rt.load.return_value=data
+        def lock(*args,**kwargs):
+            self.rt.load.return_value=dict(data,generation="b"*32)
+            return nullcontext()
+        self.rt.lock.side_effect=lock
+        M["stop_generation"](self.rt,"a"*32,self.group)
+        self.controller["request_stop"].assert_not_called()
 
     def test_unit_session_lifecycle(self):
         unit=(ROOT/"scripts/systemd/tide-island-autostart.service").read_text()

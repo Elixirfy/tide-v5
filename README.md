@@ -208,7 +208,7 @@ Island dùng font chữ mặc định của Qt/hệ thống (cả body và displ
 
 ### Tự khởi động Tide khi đăng nhập KineticWE (opt-in)
 
-Chỉ dùng sau khi mode thông báo độc lập đã được cấu hình (native daemon false), clone ở `~/Projects/tide-v5`. Fedora/KineticWE 0.2.3 khởi tạo `kineticwe-session.target` rồi mới khởi động Noctalia; unit Tide chỉ chờ bất đồng bộ tối đa 60 giây, xác minh đúng compositor, socket và native shell hiện tại, màn hình mở khóa, tên thông báo D-Bus trống, rồi gọi guard `start --independent-notifications` đúng một lần. Không fetch Git, không cập nhật tự động, không sửa cấu hình native, không tự restart khi lỗi. Nếu user đã mở Tide thủ công hoặc có daemon khác, bỏ qua/từ chối thay vì tranh quyền.
+Chỉ dùng sau khi mode thông báo độc lập đã được cấu hình (native daemon false), clone ở `~/Projects/tide-v5`. Fedora/KineticWE 0.2.3 khởi tạo `kineticwe-session.target` rồi mới khởi động Noctalia; unit Tide chỉ chờ bất đồng bộ tối đa 60 giây, xác minh đúng compositor, socket và native shell hiện tại, màn hình mở khóa, tên thông báo D-Bus trống, rồi gọi guard `start --independent-notifications` đúng một lần. Không fetch Git, không cập nhật tự động, không sửa cấu hình native, không tự restart khi lỗi. Nếu user đã mở Tide thủ công hoặc có daemon khác, bỏ qua/từ chối thay vì tranh quyền. Nếu journal phục hồi còn từ socket của phiên trước và không còn tiến trình/pending nào, guard xử lý journal cũ như khi khởi động thủ công; journal không rõ hoặc đang hoạt động phải được giữ nguyên. Nếu vẫn khóa hoặc shell chưa sẵn sàng sau 60 giây, mở khóa rồi chạy `./scripts/tide-island start --independent-notifications` thủ công.
 
 Cài một lần (không dùng `--now`, không buộc đăng xuất/restart):
 

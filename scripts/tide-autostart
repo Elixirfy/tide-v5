@@ -99,6 +99,31 @@ def exact_owned(data, rt, generation, group):
             and data.get("session_stamp") == rt.socket_stamp)
 
 
+def existing_activation(data, rt):
+    if not data:
+        return False
+    if any(C["same_process"](data.get(key)) for key in
+           ("guard", "child", "sentinel", "hide_worker", "notification_receiver")):
+        return True
+    if C["owned_guard"](data) or C["owned_child"](data) or C["pending_alive"](data):
+        return True
+    if data["restore"]:
+        previous = data.get("session_stamp")
+        # Only the controller may retire a known prior Wayland generation.
+        return not (previous is not None and rt.socket_stamp is not None
+                    and previous != rt.socket_stamp
+                    and not data.get("launch_pending") and not data.get("transfer_pending"))
+    return False
+
+
+def stop_generation(rt, generation, group):
+    # Share the controller's lock: never stop a newer manual activation.
+    with rt.lock("control.lock", seconds=3):
+        latest = rt.load()
+        if rt.session_alive() and exact_owned(latest, rt, generation, group):
+            C["request_stop"](rt, latest)
+
+
 def members_alive(group, records):
     try:
         path = Path("/sys/fs/cgroup") / group.lstrip("/") / "cgroup.procs"
@@ -119,7 +144,10 @@ def main():
         nonlocal canceled
         canceled = True
         if start_process is not None and start_process.poll() is None:
-            start_process.terminate()
+            try:
+                start_process.terminate()
+            except ProcessLookupError:
+                pass
     signal.signal(signal.SIGTERM, stop_request)
     signal.signal(signal.SIGINT, stop_request)
     deadline = time.monotonic() + WAIT_SECONDS
@@ -133,8 +161,7 @@ def main():
             identity = current
             rt = C["Runtime"]()
             data = rt.load()
-            if data and (C["owned_guard"](data) or data["restore"] or C["owned_child"](data)
-                         or C["pending_alive"](data)):
+            if existing_activation(data, rt):
                 # A user activation already exists; never adopt or stop it.
                 print("Tide autostart skipped: an Island activation already exists")
                 return 0
@@ -153,8 +180,20 @@ def main():
     required(session_identity() == identity and rt.session_alive(), "KineticWE session changed")
     C["independent_preflight"](require_free=True)
     required(C["idle_instance"](PROJECT), "Existing non-managed Island; autostart refused")
+    required(session_identity() == identity and rt.session_alive(), "KineticWE session changed")
+    if canceled:
+        return 0
     start_process = subprocess.Popen([str(CONTROLLER), "start", "--independent-notifications"],
                                      stdin=subprocess.DEVNULL)
+    # SIGTERM may arrive between the cancellation check and Popen return.
+    # A session transition here likewise cancels the direct frontend.
+    try:
+        if session_identity() != identity or not rt.session_alive():
+            stop_request()
+    except (Failure, OSError, ValueError):
+        stop_request()
+    if canceled:
+        stop_request()
     result = start_process.wait()
     start_process = None
     try:
@@ -172,17 +211,14 @@ def main():
         if not rt.session_alive():
             break
         if canceled and not sent_stop:
-            sent_stop = True
-            try:
-                latest = rt.load()
-            except (Failure, OSError):
-                latest = None
-            if generation is not None and exact_owned(latest, rt, generation, group):
-                # Existing guard owns the restoration; never force-show an unrelated session.
+            if generation is not None:
                 try:
-                    subprocess.run([str(CONTROLLER), "stop"], stdin=subprocess.DEVNULL, timeout=40)
-                except (OSError, subprocess.TimeoutExpired):
-                    pass  # Guard/sentinel may still be restoring; keep holding the cgroup.
+                    stop_generation(rt, generation, group)
+                    sent_stop = True
+                except (Failure, OSError, subprocess.TimeoutExpired):
+                    pass  # Retry the lock while retaining our cgroup.
+            else:
+                sent_stop = True
         time.sleep(1)
     return result
 
