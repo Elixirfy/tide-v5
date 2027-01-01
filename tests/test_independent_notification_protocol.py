@@ -58,6 +58,28 @@ class ProtocolTests(unittest.TestCase):
         self.assertTrue(all(type(v) is int for v in self.packets[-1]["counts"].values()))
         self.assertNotIn("Suppressed",json.dumps(self.packets[-1]))
 
+    def test_portal_shaped_notification_identity_and_size(self):
+        self.command(op="preview", enabled=True, previewEpoch=1)
+        def portal(desktop, icon=b""):
+            hints={"desktop-entry": GLib.Variant("s",desktop), "image-data": GLib.Variant("ay",icon)}
+            return GLib.Variant("(susssasa{sv}i)",("",0,"","Synthetic portal title","Synthetic body",[],hints,-1))
+        self.r.notify(":1.33",portal("firefox"))
+        self.assertEqual(self.packets[-1]["type"],"preview")
+        self.assertEqual(self.packets[-1]["app"],"")
+        self.assertEqual(self.packets[-1]["desktopEntry"],"firefox")
+        self.r.notify(":1.34",portal(""))
+        self.assertEqual(self.r.counts["notifyAccepted"],2)
+        self.assertEqual(self.r.counts["previewEligible"],1)
+        errors=[]
+        class Invocation:
+            def return_dbus_error(self,*args): errors.append(args)
+        self.r.owns=True
+        self.r.method(None,":1.35",None,None,"Notify",portal("firefox",bytes(server.MAX_INPUT)),Invocation())
+        self.assertTrue(errors)
+        self.assertEqual(self.r.counts["notifyRejected"],1)
+        self.assertEqual(self.r.counts["notifyAccepted"],2)
+        self.r.owns=False
+
     def test_default_off_epoch_and_no_replay(self):
         first = self.notify()
         self.assertEqual(self.packets, [])
