@@ -50,7 +50,7 @@ ShellRoot {
     // Read-only Noctalia active snapshots; no competing daemon.
     NotificationService {
         id: notificationService
-        enabled: Config.enableNotificationIsland
+        enabled: NotificationPreference.enabled
         onArrived: (app, title, body, desktopEntry, verifiedIcon) => {
             if (!notificationService.safeToShow || !IslandState.notifyRich(app, title, body, desktopEntry, verifiedIcon))
                 IslandState.dismissNotification();
@@ -204,6 +204,7 @@ ShellRoot {
                 wallpaper: noctalia.wallpaperAvailable,
                 theme: noctalia.themeAvailable,
                 session: noctalia.sessionAvailable,
+                notificationsEnabled: NotificationPreference.enabled,
                 notificationsAvailable: notificationService.available,
                 notificationsSafe: notificationService.safeToShow,
                 notificationActive: IslandState.notificationActive,

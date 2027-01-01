@@ -48,6 +48,8 @@ every document:
   no history, logs, status IPC or automatic links/actions. Release
   preview on native withdrawal/replacement, unsafe/stale lease, expiry,
   dismissal or explicit page. Reject pre-baseline/replayed helper packets.
+  Control Center preview switch uses one persisted bool in shell state;
+  Config hard-off wins, no worker while off, never change native DND.
 - No separate notification server, polkit agent or Hyprland-specific
   backend. Noctalia remains functional, including the existing Floating
   Wallhaven panel. Do not change or disable Tide/Accordion in development.

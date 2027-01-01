@@ -277,6 +277,7 @@ if os.environ.get("ISLAND_TEST_NOTIFICATION_ONLY") == "1":
             surfaceW = value.surface.width;
             surfaceH = value.surface.height;
             check(api.ready() && value.protocol===1 && value.ready, "root health protocol");
+            check(value.notificationsEnabled===true, "missing preference uses enabled Config default");
             stable("collapsed");
             check(value.mode==="collapsed" && !api.showMode("notification"), "transient notification not an IPC base mode");
             IslandState.mouseChanged(false);
@@ -305,6 +306,28 @@ if os.environ.get("ISLAND_TEST_NOTIFICATION_ONLY") == "1":
         } },
         { delay: Theme.motion + 180, run: function() {
             check(bridgeCalls.length===1 && bridgeCalls[0]==="notifications", "native history bridge called once");
+            settled("collapsed");
+            IslandState.mouseChanged(false);
+            check(IslandState.notifyRich("Synthetic app", "TOGGLE_PRIVATE_TITLE", "TOGGLE_PRIVATE_BODY", "org.example.Chat", ""),
+                "active preview before disabling");
+            check(NotificationPreference.setEnabled(false), "preference accepts explicit disable");
+            const value = result();
+            check(value.notificationsEnabled===false && !value.notificationsSafe && !value.notificationActive,
+                "root disables worker/status/active preview together");
+            check(!IslandState.notificationApp && !IslandState.notificationTitle && !IslandState.notificationBody
+                && !IslandState.notificationDesktopEntry && !IslandState.notificationIconFile,
+                "disable clears all ephemeral notification fields");
+            check(!IslandState.notifyRich("Synthetic app", "Rejected", "Rejected", "org.example.Chat", ""),
+                "disabled preference rejects arrival");
+            check(!api.status().includes("TOGGLE_PRIVATE") && !api.status().includes("org.example.Chat"),
+                "toggle status never exposes notification content");
+            check(NotificationPreference.setEnabled(true), "preference accepts immediate re-enable");
+        } },
+        { delay: Theme.motion + 180, run: function() {
+            check(result().notificationsEnabled===true && !result().notificationActive,
+                "re-enable never resurrects a previous preview");
+            check(!NotificationPreference.saving && !NotificationPreference.storageError,
+                "rapid off/on persists final boolean");
             settled("collapsed");
             check(samples > 30 && unstableSamples===0, "fixed reserve and centered geometry during notification morph");
             check(samples > 30 && badMaskSamples===0, "mask bindings track pill geometry");

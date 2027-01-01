@@ -82,6 +82,16 @@ Local preview fades/cancel restores current live roles without a write.
 
 ## Notification preview (not a daemon)
 
+Control Center switch controls Island previews only. NotificationPreference
+is the single effective gate shared by UI/state/worker and writes only a
+strict bool to Quickshell per-shell state (bounded nofollow helper, atomic
+replace/readback, serialized latest intent; no idle process).
+Config hard-off overrides preference; wait for initial read, default on
+only for missing state/config allows; malformed/unreadable fail closed.
+Disable immediately clears preview, stops helper/retry; rapid re-enable
+waits for old worker exit, new generation/fresh baseline. No native DND,
+filter/history/notification config changes.
+
 Noctalia v5.8 implements read-only
 `org.freedesktop.Notifications.GetNotifications` active snapshots
 ([source](https://github.com/noctalia-dev/noctalia/blob/v5.8.0/src/dbus/notification/notification_service.cpp),

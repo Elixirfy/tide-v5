@@ -20,6 +20,7 @@ ShellRoot {
     }
     NotificationService {
         id: service
+        enabled: NotificationPreference.enabled
         onArrived: (app,title,body,desktop,icon) => {
             ++root.arrivals;
             Config.notificationTimeout = root.arrivals===1 ? 600 : 5000;

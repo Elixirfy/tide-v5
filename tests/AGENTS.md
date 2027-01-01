@@ -7,3 +7,5 @@ run-shell-adapter.sh and run-input.sh for en_US/vi_VN; verify status redaction, 
 icon safety and unchanged reserve. Do not confuse offscreen with native Wayland/GPU proof.
 For guard/backends/selection changes, run the applicable adversarial test from tests/README.md.
 Keep failing logs and retest exact merged bytes; no measured performance claims from correctness fixtures.
+For the Island-only preview switch, test strict durable bool/no-follow writes, rapid worker re-enable,
+UI toggle/DND independence and unchanged reserve; no real notifications or native config writes.

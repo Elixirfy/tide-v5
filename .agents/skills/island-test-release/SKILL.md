@@ -26,6 +26,10 @@ tests/theme-test.sh /path/to/qs
 tests/scheme-test.sh /path/to/qs
 tests/run-notifications.sh
 tests/run-notification-expiry.sh
+python3 tests/test_notification_preference.py
+QS_BIN=qs tests/notification-toggle-fixture/run-preference.sh . /tmp/island-toggle-pref
+QS_BIN=qs tests/notification-toggle-fixture/run-service-toggle.sh . /tmp/island-toggle-worker
+QS_BIN=qs tests/run-notification-toggle-ui.sh /tmp/island-toggle-ui
 python3 tests/test_chaos.py
 QS_BIN=qs tests/run-adversary-backends.sh /tmp/island-backend-adversary
 QS_BIN=qs tests/run-adversary-ui.sh /tmp/island-ui-adversary

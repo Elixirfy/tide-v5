@@ -490,3 +490,76 @@ PanelWindow exit255 vì thiếu backend; runtime vẫn cảnh báo Qt ABI
 build6.12.0 / runtime6.12.1 và revision trước từng segfault full native.
 Cần nghiệm thu thật bằng Quickshell/Qt khớp phiên bản, vẫn giữ native
 bar rollback và không kích hoạt từ cloud. Không benchmark hiệu năng mới.
+
+## Control Center: Island-only notification preview switch
+
+Base `59af091b43d492f2c68b02d6c68264066f7b3df7d556f059e320fe9b7c662b5f`.
+Công tắc dưới grid 2×2, riêng khỏi Noctalia DND; icon bell/bell-off,
+label EN/VI và Switch focus/Tab/Space/Return. Rút card history trống
+để không đổi panel envelope/reserve; history luôn mở Noctalia kể cả
+preview off. Không thay đổi native toast/DND/filter, không surface mới.
+
+Một effective bool `NotificationPreference.enabled` dùng chung bởi
+UI, state, worker và status. Config false hard-off luôn ưu tiên; khi
+state chưa đọc, malformed/unreadable thì off; file thiếu dùng Config
+default. Tắt xóa app/title/body/icon/lease ngay và dừng worker/retry.
+Bật lại generation/baseline mới, không replay cả khi worker cũ đang
+dừng hoặc trả packet muộn. Trạng thái chỉ chứa flags, không nội dung.
+
+State chỉ chứa `true\n` hoặc `false\n` tại
+`Quickshell.statePath("notification-preview")`, bền qua restart cùng
+shell/config path. Python đã có sẵn, đọc một lần lúc load và ghi khi
+explicit toggle; không process lưu trữ chạy nền. Dirfd nofollow,
+regular owner/single-link, chặn group/world writable, đọc tối đa 7 byte,
+exclusive temp 0600 + fsync/atomic replace/readback. Ghi lỗi vẫn giữ
+trạng thái runtime và báo chưa lưu, không sửa file khác. Rapid writes
+serialized, giá trị cuối ưu tiên. Bản thử FileView atomic write từng
+theo symlink trong fixture; bỏ API ghi này, helper cuối không theo
+symlink/parent symlink, từ chối FIFO/hardlink/directory, target nguyên
+vẹn. Không triển khai bản lỗi.
+
+| Kiểm thử độc lập bản cuối | Kết quả |
+|---|---:|
+| Python helper strict bool, malformed/oversize, link/FIFO/directory/permission | 6/6 |
+| Actual Quickshell fresh-process durability/security | 23/23 |
+| Gated startup saved-off, malformed, hard Config-off | 3/3, synthetic worker log 0 byte |
+| Actual QML service generation/late SIGTERM/re-enable | 16/16, 3 worker generation đều thoát |
+| Actual QtTest EN 1280×720 | 132/132 |
+| Actual QtTest VI 420×690 | 132/132 |
+| Repeated Space/Return keyboard activity + idle | 20/20 |
+| Guard health độc lập với preview bool | PASS |
+
+UI thử đầu 132/132 mỗi locale nhưng case giữ pointer ngoài CC và bấm
+Space/Return mỗi 650ms lộ auto-collapse giữa thao tác (13/20).
+Dùng entry-grace đã có cho successful toggle keyboard activity,
+không pin panel và không gia hạn notification TTL/lease. Rerun exact
+20/20: tám lần bấm đúng một toggle, CC còn mở quá 5,2s đang dùng rồi
+tự đóng khi idle 4,8s; hai locale rerun 132/132 mỗi locale.
+Ảnh offscreen thật ON/OFF, focus và hard-disabled ở hai locale; nhãn
+đọc rõ, không overlap ở VI compact. Không phải capture Fedora.
+
+Manifest production 53 file, 9 file mới/thay đổi; SHA-256 danh sách
+`e04a09d6d367ac46e140696fef7356061591305a5f4121f196e03404798631a9`.
+
+| Integrated exact test | Kết quả |
+|---|---:|
+| Notification worker Python/GIO + QML synthetic | 23/23 + 16/16 |
+| TTL/lease độc lập | PASS |
+| State | 87/87 |
+| Focused actual root adapter software clip (toggle/privacy/geometry) | 46/46, 113 mẫu, reserve 52 |
+| Broad QtTest en_US và vi_VN | 145/145 mỗi locale |
+
+Focused root test trực tiếp kiểm tra disable đang có preview, toàn bộ
+ephemeral fields xóa, status notificationsEnabled false + không private
+text, rapid enable không dựng lại banner cũ, bool cuối ghi thành công,
+history native idempotent và reserve/mask không đổi. Không benchmark
+hiệu năng mới, không Fedora chỉnh sửa, không kích hoạt/push.
+
+Workspace active/idle regression rerun 9/9 + 4/4. Full root software
+adapter lần đầu exit139 khi expanded→page (không QML error; runtime
+cảnh báo Qt build6.12.0 / run6.12.1 như trước). Giữ log; exact source
+retry **120/120**, reserve 52, surface 1280×673 cố định, 489 mẫu
+geometry/mask, không fail. Direct PanelWindow vẫn exit255 vì cloud
+thiếu native compositor backend. Không suy rộng thành thử nghiệm
+Wayland/GPU thật; nghiệm thu Fedora với Quickshell/Qt tương thích
+trước kích hoạt.

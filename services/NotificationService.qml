@@ -14,6 +14,7 @@ Scope {
     property int workerGeneration: 0
     property real lastSequence: 0
     property bool baselineReady: false
+    property bool restartAfterStop: false
     signal arrived(string app, string title, string body, string desktopEntry, string verifiedIcon)
     signal unsafe()
     signal previewClosed()
@@ -150,9 +151,13 @@ Scope {
         worker.running = true;
     }
     onEnabledChanged: {
-        if (enabled) start();
-        else {
-            restart.stop();
+        restart.stop();
+        retryDelay = 5000;
+        if (enabled) {
+            restartAfterStop = worker.running;
+            if (!restartAfterStop) start();
+        } else {
+            restartAfterStop = false;
             advanceGeneration();
             worker.running = false;
             invalidate(false);
@@ -168,8 +173,13 @@ Scope {
         onExited: {
             service.invalidate(false);
             if (service.enabled) {
-                restart.restart();
-                service.retryDelay = Math.min(30000, service.retryDelay * 2);
+                if (service.restartAfterStop) {
+                    service.restartAfterStop = false;
+                    Qt.callLater(service.start);
+                } else {
+                    restart.restart();
+                    service.retryDelay = Math.min(30000, service.retryDelay * 2);
+                }
             }
         }
     }

@@ -79,3 +79,24 @@ stable app ID when the catalog changes. QtTest adversarial input verifies
 workspace active keyboard grace vs idle, topology changes, rapid click/Esc
 during morph, pointer/pin and bilingual/compact notification interactions. No test writes
 to native services or the Fedora configuration.
+
+## Island preview Control Center toggle
+
+Run `python3 tests/test_notification_preference.py` for the strict bounded
+bool, restart readback and nofollow/atomic write checks. The per-shell
+state path is not project config or Noctalia; tests use temporary paths.
+The focused root adapter also checks disabling an active preview, queued
+re-enable with fresh baseline, status privacy and unchanged reserve.
+
+```sh
+QS_BIN=qs tests/notification-toggle-fixture/run-preference.sh . /tmp/island-toggle-pref
+QS_BIN=qs tests/notification-toggle-fixture/run-service-toggle.sh . /tmp/island-toggle-worker
+QS_BIN=qs tests/run-notification-toggle-ui.sh /tmp/island-toggle-ui
+```
+
+Fresh off/on process restarts, malformed state, blocked symlink/FIFO/link
+paths and no notification worker when saved off or hard Config-off. Synthetic
+worker emits delayed SIGTERM output to verify the generation fence and
+rapid re-enable. Native QtTest actual mouse, keyboard, DND independence,
+compact EN/VI, repeated keyboard activity and deliberate idle collapse.
+No real notifications, no native configuration.

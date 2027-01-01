@@ -1,8 +1,10 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls
 import Quickshell.Networking
 import Quickshell.Bluetooth
 import "../config"
+import "../state"
 
 Item {
     id: panel
@@ -126,6 +128,91 @@ Item {
 
             }
 
+            Switch {
+                id: notificationToggle
+                objectName: "islandNotificationToggle"
+                Layout.fillWidth: true
+                Layout.preferredHeight: 46
+                enabled: NotificationPreference.canToggle
+                checked: NotificationPreference.enabled
+                hoverEnabled: true
+                focusPolicy: Qt.StrongFocus
+                leftPadding: 10
+                rightPadding: 58
+                topPadding: 5
+                bottomPadding: 5
+                Accessible.name: I18n.tr("Island notification previews")
+                Accessible.description: I18n.tr("Island only")
+                function applyToggle(value: bool): void {
+                    if (NotificationPreference.setEnabled(value))
+                        IslandState.notePanelKeyboardActivity("controlCenter");
+                }
+                onToggled: applyToggle(checked)
+                Keys.onReturnPressed: event => {
+                    applyToggle(!NotificationPreference.enabled);
+                    event.accepted = true;
+                }
+                Keys.onEnterPressed: event => {
+                    applyToggle(!NotificationPreference.enabled);
+                    event.accepted = true;
+                }
+                background: Rectangle {
+                    radius: 12
+                    color: notificationToggle.down ? Theme.pressedCard
+                        : notificationToggle.hovered ? Theme.hoverCard : Theme.subtleCard
+                    border.width: notificationToggle.activeFocus ? 1 : 0
+                    border.color: Theme.accent
+                }
+                contentItem: RowLayout {
+                    spacing: 9
+                    Glyph {
+                        name: notificationToggle.checked ? "bell" : "bellOff"
+                        size: 20
+                        color: notificationToggle.checked ? Theme.accent : Theme.muted
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: 2
+                        Text {
+                            Layout.fillWidth: true
+                            text: I18n.tr("Island notification previews")
+                            color: Theme.text
+                            font.family: Theme.bodyFont
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: !Config.enableNotificationIsland ? I18n.tr("Disabled in config")
+                                : !NotificationPreference.ready ? I18n.tr("Loading preference")
+                                : (notificationToggle.checked ? I18n.tr("On") : I18n.tr("Off")) + " · "
+                                  + (NotificationPreference.storageError ? I18n.tr("Preference not saved") : I18n.tr("Island only"))
+                            color: NotificationPreference.storageError ? Theme.negative : Theme.muted
+                            font.family: Theme.bodyFont
+                            font.pixelSize: 10
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+                indicator: Rectangle {
+                    x: notificationToggle.width - width - 10
+                    y: (notificationToggle.height - height) / 2
+                    width: 38; height: 22; radius: height / 2
+                    color: notificationToggle.checked ? Theme.accent : Theme.track
+                    opacity: notificationToggle.enabled ? 1 : 0.55
+                    Behavior on color { ColorAnimation { duration: Theme.fast } }
+                    Rectangle {
+                        y: 3
+                        x: notificationToggle.checked ? parent.width - width - 3 : 3
+                        width: 16; height: width; radius: 8
+                        color: notificationToggle.checked ? Theme.accentInk : Theme.text
+                        Behavior on x { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
+                    }
+                }
+            }
+
             PillSlider {
                 Layout.fillWidth: true
                 enabled: panel.audio.available; opacity: enabled ? 1 : 0.55
@@ -159,7 +246,7 @@ Item {
                 }
             }
             Rectangle {
-                Layout.fillWidth: true; Layout.preferredHeight: panel.media.available ? 148 : 172; radius: 12; color: Theme.subtleCard
+                Layout.fillWidth: true; Layout.preferredHeight: panel.media.available ? 94 : 118; radius: 12; color: Theme.subtleCard
                 Column {
                     anchors.centerIn: parent; spacing: 7
                     Rectangle {

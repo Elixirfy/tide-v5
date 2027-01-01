@@ -41,8 +41,9 @@ pixel-perfect claims; previews measured from video are only estimates.
   pointer-leave dismissal. Use OnDemand focus for deliberate interactive pages, None
   when resting/hover/OSD/banner. Esc/back/focus loss are dismissal routes,
   never an exclusive keyboard grab. Escape must work during destination
-  reveal and after; workspace arrow activity postpones normal idle dismissal
-  without making the picker permanently open. Keep workspace UUID/app ID
+  reveal and after; workspace arrow activity and successful notification-preview switch keyboard
+  activity in Control Center postpone normal idle dismissal without making
+  either panel permanently open or prolonging the notification lease. Keep workspace UUID/app ID
   stable across asynchronous model changes; no implicit replacement target.
 - Explicit page/pin/active hover/handoff wins over passive transients;
   OSD wins over the pending current notification, whose TTL keeps running.

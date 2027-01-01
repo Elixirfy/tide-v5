@@ -89,7 +89,14 @@ thay notification (cùng ID), hết hạn hay dismiss, xóa preview; helper cũ
 không được phát lại, kiểm tra lại ID sau fresh gate. Snapshot
 1 giây có thể bỏ qua thông báo rất ngắn và đóng native được nhận ra
 ở snapshot kế tiếp, không replay. Click mở history Noctalia, không tự
-chạy action/URL. Tắt riêng bằng `enableNotificationIsland: false`.
+chạy action/URL. Tắt/bật riêng trong Control Center bằng công tắc **Island notification previews**
+(Chỉ trên Island), không đổi DND, lịch sử hoặc toast Noctalia. Tắt xóa
+preview và dừng helper, bật lại lấy baseline mới (không phát lại thông báo cũ).
+Tùy chọn chỉ lưu một boolean ở thư mục state per-shell của Quickshell
+`notification-preview`; file thiếu dùng mặc định Config, sai định dạng/lỗi
+đọc thì tắt. Nếu ghi lỗi, trạng thái phiên vẫn có hiệu lực và hiển thị
+chưa lưu. `enableNotificationIsland: false` trong Config luôn là khóa tắt
+cứng, công tắc không được vượt qua.
 
 Workspace giữ UUID và launcher giữ app ID khi danh sách thay đổi; phím
 Escape hủy được ngay khi Island đang morph. Picker wallpaper kiểm tra lại

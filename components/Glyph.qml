@@ -180,10 +180,13 @@ Item {
                 // Enlarge the control handles on the stroke to preserve legibility at 14px.
                 circle(9,6,2.6,true); circle(15,12,2.6,true); circle(10,18,2.6,true); break;
             case "bell":
+            case "bellOff":
                 ctx.beginPath(); ctx.moveTo(4.5,17); ctx.lineTo(6.5,14);
                 ctx.lineTo(6.5,9); ctx.bezierCurveTo(6.5,2,17.5,2,17.5,9);
                 ctx.lineTo(17.5,14); ctx.lineTo(19.5,17); ctx.closePath(); ctx.stroke();
-                arc(12,18,3.6,0.35,Math.PI-0.35); break;
+                arc(12,18,3.6,0.35,Math.PI-0.35);
+                if (glyph.name === "bellOff") poly([[4,3],[20,21]],false,false);
+                break;
             case "reset":
                 arc(12,12,7.5,-Math.PI*0.85,Math.PI*0.86);
                 poly([[4,3.5],[4,8.5],[9,8.5]],false,false); break;

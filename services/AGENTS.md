@@ -6,3 +6,5 @@ worker only reads fresh active snapshots after lock/DND/filter/owner gate; no hi
 raw icon hints, content logs or status. Keep one preview, re-sample after the fresh arrival gate, fence helper generation/sequence
 and validate close/change and lease;
 synthetic fixtures only.
+User preference gate uses NotificationPreference; disable stops worker and clears the lease,
+re-enable takes a new generation/baseline, never native DND.

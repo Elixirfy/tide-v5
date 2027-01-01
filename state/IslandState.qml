@@ -91,11 +91,15 @@ Scope {
             closeTimer.restart();
     }
 
-    function noteWorkspaceKeyboardActivity(): void {
-        if (baseMode !== "workspacePicker" || pinned || pointerInside) return;
+    function notePanelKeyboardActivity(mode: string): void {
+        if (baseMode !== mode || !panelOpen || keyboardPanel || pinned || pointerInside) return;
         closeTimer.stop();
         panelEntryPending = true;
         if (!entrySettle.running) entryGrace.restart();
+    }
+
+    function noteWorkspaceKeyboardActivity(): void {
+        notePanelKeyboardActivity("workspacePicker");
     }
 
     function toggle(mode: string, returnMode: string): void {
@@ -147,7 +151,7 @@ Scope {
     }
 
     function notifyRich(app: string, title: string, body: string, desktopEntry: string, verifiedIcon: string): bool {
-        if (!Config.enableNotificationIsland || panelOpen || pinned || handoffPending
+        if (!NotificationPreference.enabled || panelOpen || pinned || handoffPending
             || (pointerInside && baseMode !== "collapsed"))
             return false;
         notificationApp = shortDisplay(app, 48);
@@ -239,9 +243,9 @@ Scope {
     }
 
     Connections {
-        target: Config
-        function onEnableNotificationIslandChanged() {
-            if (!Config.enableNotificationIsland) state.dismissNotification();
+        target: NotificationPreference
+        function onEnabledChanged() {
+            if (!NotificationPreference.enabled) state.dismissNotification();
         }
     }
 }
