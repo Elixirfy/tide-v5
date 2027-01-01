@@ -29,6 +29,13 @@ active record's matching revision. Never send notification content through IPC
 status, argv, logs or automatic network/image fetches. Root and client tests use
 only synthetic private stdio, no real notification bus.
 
+Privacy dots share the collapsed/peek pill: width of zero at zero active
+captures, clamp to output and avoid clock/timer overlap. Hover reveals
+active-only overview rows with accessible kind icons/labels, contrasting
+colors and gated plain-text app identity. No empty row, separate popup,
+reserve change, app name outside hovered unlocked overview or fabricated
+call information. Keep existing page/notification priorities.
+
 ## Documentation contract
 
 For every functionality change, bug fix or architecture decision, update

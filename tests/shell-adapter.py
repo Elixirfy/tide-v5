@@ -466,6 +466,207 @@ if os.environ.get("ISLAND_TEST_NOTIFICATION_ONLY") == "1":
         } }
     ]
 ''' + suffix[end:]
+if os.environ.get("ISLAND_TEST_PRIVACY_ONLY") == "1":
+    replace_once("import QtQuick\n", "import QtQuick\nimport QtTest\n")
+    replace_once("""    PrivacyService {
+        id: privacyService
+        revealIdentity: privacyGate.unlocked && islandShell.hover && islandShell.mode === "expanded"
+    }""", """    PrivacyCaptureModel {
+        id: privacyService
+        graphReady: root.fixtureReady
+        nodes: [fixtureSource, fixtureMic, fixtureCamera, fixtureVideo, fixtureScreen, fixtureShare]
+        groups: root.fixtureGroups
+        nodeTypes: ({ audioInput: 1, videoSource: 2, videoSink: 3, untracked: 0 })
+        revealIdentity: privacyGate.unlocked && islandShell.hover && islandShell.mode === "expanded"
+    }""")
+    start = suffix.index("    property var checks: [")
+    end = suffix.index("\n    function next()", start)
+    suffix = suffix[:start] + """
+    TestEvent { id: privacyEvents }
+    property bool fixtureReady: false
+    property var fixtureGroups: []
+    property int fixtureSeq: 0
+    QtObject { id: fixtureSource; property int type: 4; property string name: "fixture.source"; property bool ready: true;
+        property var properties: ({"media.class":"Audio/Source"}) }
+    QtObject { id: fixtureMic; property int type: 1; property string name: "fixture.mic"; property bool ready: true;
+        property var properties: ({"media.class":"Stream/Input/Audio", "application.name":"Discord Fixture"}) }
+    QtObject { id: fixtureCamera; property int type: 2; property string name: "fixture.camera"; property bool ready: true;
+        property var properties: ({"media.class":"Video/Source"}) }
+    QtObject { id: fixtureVideo; property int type: 0; property string name: "fixture.video"; property bool ready: true;
+        property var properties: ({"media.class":"Stream/Input/Video", "application.name":"Camera Fixture"}) }
+    QtObject { id: fixtureScreen; property int type: 0; property string name: "kwin-screencast-fixture"; property bool ready: true;
+        property var properties: ({"media.class":"Stream/Output/Video"}) }
+    QtObject { id: fixtureShare; property int type: 0; property string name: "fixture.share"; property bool ready: true;
+        property var properties: ({"media.class":"Stream/Input/Video", "application.name":"Share Fixture"}) }
+    Process { id: fixtureWriter }
+    function updateFixture(locked, owner, event, malformed, delay, noAck) {
+        fixtureSeq++;
+        fixtureWriter.command = ["python3","-c",
+            "import os,sys; p=sys.argv[1]; open(p+'.new','w').write(sys.argv[2]); os.replace(p+'.new',p)",
+            Quickshell.env("ISLAND_PRIVACY_STATE"),
+            JSON.stringify({seq:fixtureSeq,locked:locked,owner:owner,event:event,malformed:!!malformed,delay:delay||0,noAck:!!noAck})];
+        fixtureWriter.running = true;
+    }
+    function privacyItem(item, name) {
+        if (!item) return null;
+        if (item.objectName===name) return item;
+        for (const child of item.children||[]) {
+            const found = privacyItem(child,name);
+            if (found) return found;
+        }
+        return null;
+    }
+    function visibleApp(kind, text) {
+        const item = privacyItem(islandShell,"privacy-app-"+kind);
+        return item && item.visible && item.text===text;
+    }
+    function movePrivacy(inside) {
+        return privacyEvents.mouseMove(islandShell.parent, inside ? surfaceW/2 : 4,
+            inside ? 20 : surfaceH-4, 20, Qt.NoButton, Qt.NoModifier);
+    }
+    function checkDots(n) {
+        const group = privacyItem(islandShell,"privacy-dots"), clock = privacyItem(islandShell,"island-clock");
+        check(privacyService.activeCount===n && (n===0 ? !group.visible && group.width===0 : group.visible),
+            "exact active-only dot group " + n);
+        const base = n>0 ? Math.max(Theme.widthFor("collapsed"), Math.ceil(clock.implicitWidth)
+            + (islandShell.compactActivity ? 36 : 20)) : Theme.widthFor("collapsed");
+        const expected = Math.min(surfaceW-16, base
+            + (n>0 ? n*Theme.privacyDotSize+(n-1)*Theme.privacyDotInterval+9 : 0));
+        check(Math.abs(islandShell.width-expected)<1 && islandShell.height===33,
+            "conditional collapsed width and fixed height " + n);
+        if (n>0) check(group.x >= clock.x+clock.width+4 && group.x+group.width<=islandShell.width+1,
+            "dots fit without clock overlap");
+        stable("privacy dots "+n);
+    }
+    property var checks: [
+        { delay: 650, run: function() {
+            const st=result(); compactZone=st.reservedTop; surfaceW=st.surface.width; surfaceH=st.surface.height;
+            Config.enableMidStepHover=true;
+            movePrivacy(false);
+            checkDots(0);
+            fixtureReady=true;
+        } },
+        { delay: Theme.motion+120, run: function() {
+            checkDots(0);
+            fixtureGroups=[{source:fixtureSource,target:fixtureMic}];
+        } },
+        { delay: Theme.motion+120, run: function() {
+            checkDots(1);
+            check(privacyService.captures[0].apps.length===0,"collapsed never exposes app identity");
+            fixtureGroups=[{source:fixtureSource,target:fixtureMic},{source:fixtureCamera,target:fixtureVideo},
+                {source:fixtureScreen,target:fixtureShare},{source:fixtureSource,target:fixtureMic}];
+            timerService.select(120); timerService.start();
+        } },
+        { delay: Theme.motion+120, run: function() {
+            checkDots(3);
+            const mic=privacyItem(islandShell,"privacy-dot-mic"), cam=privacyItem(islandShell,"privacy-dot-camera"),
+                screen=privacyItem(islandShell,"privacy-dot-screen");
+            check(mic&&cam&&screen&&mic.visible&&cam.visible&&screen.visible,"all kinds have an actual visible dot");
+            check(islandShell.compactActivity,"privacy dots coexist with actual compact timer cue");
+            timerService.pause();
+            check(!Qt.colorEqual(mic.color,cam.color)&&!Qt.colorEqual(mic.color,screen.color)
+                &&!Qt.colorEqual(cam.color,screen.color),"distinct resource colors");
+            check(Theme.contrast(mic.color,Theme.surface)>=3 && Theme.contrast(cam.color,Theme.surface)>=3
+                && Theme.contrast(screen.color,Theme.surface)>=3,"privacy dots contrast with current theme");
+            check(mic.Accessible.name===I18n.privacyKind("mic")&&cam.Accessible.name===I18n.privacyKind("camera"),
+                "accessible labels not color-only");
+            check(movePrivacy(true),"actual QtTest hover entered");
+            NotificationPreference.setEnabled(false);
+        } },
+        { delay: 1100, run: function() {
+            check(result().mode==="expanded" && islandShell.hover,"privacy hover opens overview even if peek enabled");
+            check(privacyGate.unlocked,"native lock query verified independently of notification preview/DND");
+            check(visibleApp("mic","Discord Fixture")&&visibleApp("camera","Camera Fixture")
+                &&visibleApp("screen","Share Fixture"),"active hover detail actual pipewire fixture identities");
+            const rows=privacyItem(islandShell,"overview-privacy-details");
+            check(rows&&rows.visible && result().pill.height===Theme.heightFor("expanded",false,false)+Theme.privacyDetailHeight(3),
+                "only active detail rows add overview height");
+            const raw=api.status();
+            check(!raw.includes("Discord Fixture")&&!raw.includes("Share Fixture"),"no app identity in status IPC");
+            updateFixture(true,true,"ActiveChanged",false,0);
+        } },
+        { delay: 650, run: function() {
+            check(!privacyGate.unlocked && privacyService.activeCount===3 && visibleApp("mic",I18n.tr("Details hidden")),
+                "lock signal hides names immediately but retains aggregate indicators");
+            updateFixture(false,true,"ActiveChanged",false,0);
+        } },
+        { delay: 700, run: function() {
+            check(privacyGate.unlocked&&visibleApp("mic","Discord Fixture"),"unlock fresh read restores current safe detail");
+            updateFixture(false,false,"NameOwnerChanged",false,0);
+        } },
+        { delay: 650, run: function() {
+            check(!privacyGate.unlocked&&visibleApp("mic",I18n.tr("Details hidden")),"owner loss fails closed");
+            updateFixture(false,true,"NameOwnerChanged",true,0);
+        } },
+        { delay: 650, run: function() {
+            check(!privacyGate.unlocked&&visibleApp("mic",I18n.tr("Details hidden")),"malformed native status fails closed");
+            updateFixture(false,true,"ActiveChanged",false,0);
+        } },
+        { delay: 650, run: function() {
+            check(privacyGate.unlocked&&visibleApp("mic","Discord Fixture"),"new verified status restores current hover detail");
+            updateFixture(false,true,"ActiveChanged",false,.6);
+        } },
+        { delay: 180, run: function() {
+            check(!privacyGate.unlocked,"native event revokes app labels while delayed status is pending");
+            check(movePrivacy(false),"actual QtTest leave during pending lock read");
+            updateFixture(true,true,"ActiveChanged",false,0);
+        } },
+        { delay: 120, run: function() {
+            check(movePrivacy(true),"rapid re-enter while previous lock read is stale");
+        } },
+        { delay: 850, run: function() {
+            check(!privacyGate.unlocked&&visibleApp("mic",I18n.tr("Details hidden")),
+                "old unlocked reply cannot leak name after rapid hover and lock");
+            updateFixture(false,true,"ActiveChanged",false,0);
+        } },
+        { delay: 650, run: function() {
+            check(privacyGate.unlocked&&visibleApp("mic","Discord Fixture"),"fresh unlock after stale reply only");
+            check(movePrivacy(false),"actual QtTest leave delivered");
+        } },
+        { delay: 1100, run: function() {
+            check(!privacyGate.unlocked&&privacyService.captures.every(r=>r.apps.length===0),"leave clears detail and stops monitor");
+            check(result().mode==="collapsed","normal hover leave collapses");
+            checkDots(3);
+            updateFixture(false,true,"ActiveChanged",false,0,true);
+        } },
+        { delay: 150, run: function() {
+            check(movePrivacy(true),"hover enters with unacknowledged monitor fixture");
+        } },
+        { delay: 2700, run: function() {
+            check(!privacyGate.watched && !privacyGate.unlocked && visibleApp("mic",I18n.tr("Details hidden")),
+                "missing registration acknowledgment fails closed despite unlocked status");
+            check(movePrivacy(false),"leave after absent acknowledgment");
+            updateFixture(false,true,"ActiveChanged",false,0,false);
+        } },
+        { delay: 1000, run: function() {
+            checkDots(3);
+            fixtureGroups=[{source:fixtureCamera,target:fixtureVideo}];
+        } },
+        { delay: Theme.motion+150, run: function() {
+            checkDots(1);
+            check(privacyService.captures[0].kind==="camera","independent resource removal");
+            fixtureReady=false;
+        } },
+        { delay: Theme.motion+150, run: function() {
+            checkDots(0);
+            check(!privacyService.available,"backend graph denial clears all indicators");
+            fixtureReady=true;
+            fixtureGroups=[];
+        } },
+        { delay: Theme.motion+150, run: function() {
+            checkDots(0);
+            api.showMode("expanded");
+        } },
+        { delay: Theme.motion+150, run: function() {
+            const rows=privacyItem(islandShell,"overview-privacy-details");
+            check(!rows.visible && rows.height===0 && result().pill.height===Theme.heightFor("expanded",false,false),
+                "inactive overview has no reserved blank privacy container");
+            check(samples>30&&unstableSamples===0&&badMaskSamples===0,"fixed reserve/surface/mask across reflow");
+            console.log("SHELL_TEST_RESULT checks="+checkCount+" failures="+failCount+" sampledFrames="+samples);
+            Qt.exit(failCount?1:0);
+        } }
+    ]
+""" + suffix[end:]
 assert s.rstrip().endswith("}")
 s = s.rstrip()[:-1] + suffix + "\n}\n"
 p.with_name("shell-adapter-test.qml").write_text(s)

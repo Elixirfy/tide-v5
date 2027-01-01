@@ -12,6 +12,35 @@ Hyprland imports, competing notification server or arbitrary shell
 commands. Keep disabled/unavailable states truthful. Read real files/
 service APIs needed for the task, not unrelated settings or credentials.
 
+## Capture privacy
+
+Noctalia 5.8's internal privacy PipeWire service has no public capture IPC.
+Use Quickshell 0.3.2 Pipewire.nodes/linkGroups with PwObjectTracker on linked
+relevant endpoints, 512 nodes/group bound each and 128 tracked bound. A linked
+Stream/Input/Audio endpoint excluding node.link-group, node.passive and
+stream.capture.sink true/1 matches native microphone semantics; video consumer
+Stream/Input/Video with technical screen-source marker (KineticWE's
+kwin-screencast- prefix included) is screen, otherwise Video/Source is camera.
+Never infer capture from process presence, title or playback. Native graph link
+presence also includes paused/muted streams; direct V4L2 and arbitrary
+screen-name variants/custom regex filters are not claimed. No new driver,
+daemon, media capture or polling. Missing/unready or overflowing graph fails
+closed to no known resource. App identity is strictly application.name only,
+normalized, stripped of unsafe control/bidi data by rejection, max 40 Unicode
+characters and three distinct names/kind; only read for actual hovered and
+verified unlocked overview. No logs, disk, titles, app process, contents or
+status IPC. Dots must remain independent of Noctalia/Island DND and preview.
+
+On relevant hover register only ScreenSaver ActiveChanged/NameOwnerChanged
+with busctl monitor. Require successful BecomeMonitor acknowledgement before
+fresh NameHasOwner and native `msg status` lock check (strict `locked:false`).
+Unknown/failed/absent acknowledgement, ambiguous owner, malformed/delayed
+status, graph loss, hover exit and lock disable identity; event/generation
+fences discard stale responses. Use one-shot bounded queries, no background
+poll or device/session mutation. Native lock owns secure layers; never
+replicate a lockscreen or query private app metadata. Test private graph
+and lock fixtures, not the user's live PipeWire/session bus.
+
 ## Existing backends
 
 - KWin: `org.kde.KWin /VirtualDesktopManager org.kde.KWin.VirtualDesktopManager`

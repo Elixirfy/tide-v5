@@ -171,6 +171,10 @@ Scope {
     readonly property int smallSize: 12
     readonly property int labelSize: 13
     readonly property int bodySize: 14
+    readonly property int privacyDotSize: 8
+    readonly property int privacyDotInterval: 5
+    readonly property int privacyRowHeight: 24
+    readonly property int privacyRowSpacing: 4
     readonly property int idleClockSize: 15
     readonly property int idleClockWeight: Font.DemiBold
     readonly property real idleClockLetterSpacing: 0.35
@@ -178,6 +182,17 @@ Scope {
     readonly property string displayFont: systemFontProbe.font.family || font(["SF Pro Display", "Inter", "Red Hat Display"])
     readonly property string bodyFont: systemFontProbe.font.family || font(["SF Pro Display", "Inter", "Noto Sans"])
     // Icons are in-repo vector strokes, independent of installed icon fonts.
+
+    function privacyColor(kind: string): color {
+        const pair = kind === "mic" ? ["#42c88c", "#087c46"]
+            : kind === "camera" ? ["#f67882", "#ae253b"]
+            : ["#f0b44e", "#945b00"];
+        return contrast(pair[0], roles.base) >= contrast(pair[1], roles.base) ? pair[0] : pair[1];
+    }
+
+    function privacyDetailHeight(count: int): int {
+        return count > 0 ? Math.min(3, count) * (privacyRowHeight + privacyRowSpacing) + 4 : 0;
+    }
 
     function font(preferred): string {
         const installed = Qt.fontFamilies();

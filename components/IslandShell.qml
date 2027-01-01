@@ -15,6 +15,11 @@ ClippingRectangle {
     property var battery: null
     property var network: null
     property var control: null
+    property var privacyCaptures: []
+    property bool privacyDetailsUnlocked: false
+    readonly property int privacyCount: privacyCaptures.length
+    readonly property real privacyExtraWidth: privacyCount > 0
+        ? privacyCount * Theme.privacyDotSize + (privacyCount - 1) * Theme.privacyDotInterval + 9 : 0
     property var ownedNotifications: null
     property bool independentNotifications: ownedNotifications !== null
     signal openPanel(string panel)
@@ -46,14 +51,30 @@ ClippingRectangle {
     property real clockDock: resting ? 0 : 1
     property real clockPanelTop: mode === "controlCenter" ? 15 : 20
     property real clockPanelLeft: mode === "controlCenter" ? Theme.padding + 38 : Theme.padding + 3
-    property real clockCompactOffset: compactActivity ? 8 : 0
+    property real clockCompactOffset: (compactActivity ? 8 : 0) - privacyExtraWidth / 2
+
+    Binding { target: IslandState; property: "privacyHoverActive"; value: shell.privacyCount > 0 }
+
+    TextMetrics {
+        id: idleClockMeasure
+        text: I18n.clock(shell.now)
+        font.family: Theme.displayFont
+        font.weight: Theme.idleClockWeight
+        font.pixelSize: Theme.idleClockSize
+        font.letterSpacing: Theme.idleClockLetterSpacing
+    }
 
     function pageWidth(page: string): real {
-        return Math.min(Math.max(1, parent.width - 16),
-            page === "notification" ? notificationView.recommendedWidth : Theme.widthFor(page));
+        let target = page === "notification" ? notificationView.recommendedWidth : Theme.widthFor(page);
+        if (privacyCount > 0 && (page === "collapsed" || page === "peek"))
+            target = Math.max(target, Math.ceil(idleClockMeasure.advanceWidth) + (compactActivity ? 36 : 20))
+                + privacyExtraWidth;
+        return Math.min(Math.max(1, parent.width - 16), target);
     }
 
     function targetHeight(page: string): real {
+        if (page === "expanded") return Theme.heightFor(page, media.available, brightness.available)
+            + Theme.privacyDetailHeight(privacyCount);
         if (page === "launcher") return launcherView.recommendedHeight;
         if (page === "workspacePicker") return Math.min(Theme.heightFor(page, false, false),
             Math.max(166, 75 + workspace.desktops.length * 58));
@@ -123,6 +144,8 @@ ClippingRectangle {
         battery: shell.battery
         network: shell.network
         countdown: shell.countdown
+        privacyCaptures: shell.privacyCaptures
+        privacyDetailsUnlocked: shell.privacyDetailsUnlocked && shell.hover
         onCalendarRequested: IslandState.show("calendar")
         onControlRequested: IslandState.show("controlCenter")
         onWorkspaceRequested: IslandState.show("workspacePicker")
@@ -357,6 +380,29 @@ ClippingRectangle {
             Rectangle { y: 6; width: 2; radius: 1; height: 5; color: Theme.accent }
         }
         Behavior on opacity { NumberAnimation { duration: Theme.fast } }
+    }
+
+    Row {
+        id: privacyDots
+        objectName: "privacy-dots"
+        x: shell.width - width - 10
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: Theme.privacyDotInterval
+        width: shell.privacyCount > 0 ? implicitWidth : 0
+        visible: shell.resting && shell.privacyCount > 0 && x >= clockLabel.x + clockLabel.width + 4
+            && x >= 0 && x + width <= shell.width
+        Repeater {
+            model: shell.resting ? shell.privacyCount : 0
+            Rectangle {
+                required property int index
+                readonly property string kind: shell.privacyCaptures[index]?.kind || ""
+                objectName: "privacy-dot-" + kind
+                width: Theme.privacyDotSize; height: width; radius: width / 2
+                color: Theme.privacyColor(kind)
+                Accessible.role: Accessible.Graphic
+                Accessible.name: I18n.privacyKind(kind)
+            }
+        }
     }
 
     // This single clock stays mounted through every morph.

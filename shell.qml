@@ -55,6 +55,16 @@ ShellRoot {
     }
     BatteryService { id: batteryService }
     NetworkService { id: networkService }
+    PrivacyService {
+        id: privacyService
+        revealIdentity: privacyGate.unlocked && islandShell.hover && islandShell.mode === "expanded"
+    }
+    PrivacyHoverGate {
+        id: privacyGate
+        executable: noctalia.executable
+        observing: privacyService.available && privacyService.activeCount > 0
+            && islandShell.hover && islandShell.mode === "expanded"
+    }
     // Read-only Noctalia active snapshots; no competing daemon.
     NotificationService {
         id: notificationService
@@ -139,6 +149,8 @@ ShellRoot {
             battery: batteryService
             network: networkService
             control: noctalia
+            privacyCaptures: privacyService.available ? privacyService.captures : []
+            privacyDetailsUnlocked: privacyGate.unlocked
             ownedNotifications: root.independentNotifications ? root.ownedNotifications : null
             independentNotifications: root.independentNotifications
             countdown: timerService

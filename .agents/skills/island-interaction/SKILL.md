@@ -12,6 +12,15 @@ pages. Responsive stacked labels and a mini workspace target fit compact
 outputs without changing the overview 612×134 target. CC is taller and scrollable. Use current tokens/theme, not invented
 pixel-perfect claims; previews measured from video are only estimates.
 
+Capture dots appear only for active known mic/camera/screen resources, using
+contrast-adjusted green/red/amber and accessible kind names; no allocated
+placeholder when inactive. Existing clock/timer and fixed reserve must fit;
+clamp narrow outputs without overlap. Hover active dots opens overview even
+when optional peek is enabled; active-only rows show safe application.name
+when native unlock gate confirms, otherwise localized generic text. Details
+clear on leave/lock/ambiguity; dots remain DND-independent. Use existing
+morph/no extra popup and preserve explicit page/notification/OSD priority.
+
 ## Morph, input and priority
 
 - One outer clip and one clock; keep page geometry target-sized, reveal

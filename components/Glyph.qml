@@ -137,6 +137,11 @@ Item {
                 microphone(); break;
             case "micOff":
                 microphone(); line(3,3,21,21); break;
+            case "camera":
+                box(3,6,12,12,2,false); poly([[15,10],[21,7],[21,17],[15,14]],true,false); break;
+            case "screenShare":
+                box(3,4,18,13,2,false); line(12,17,12,21); line(8,21,16,21);
+                line(12,13,12,7); poly([[9,10],[12,7],[15,10]],false,false); break;
             case "volume":
                 speaker(); arc(10,12,6,-0.9,0.9); arc(10,12,10,-0.9,0.9); break;
             case "muted":

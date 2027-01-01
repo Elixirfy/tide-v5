@@ -12,6 +12,17 @@ Root AGENTS and other skills define invariants. Before commit/push, apply
 [documentation discipline](../documentation-discipline/SKILL.md) in the
 same change; link exact test evidence and state what remains unverified.
 
+Capture privacy regression: `node tests/privacy-graph-test.cjs`, then
+`ISLAND_TEST_PRIVACY_ONLY=1 ISLAND_TEST_SOFTWARE_CLIP=1 tests/run-shell-adapter.sh .`
+for en_US and compact scaled vi_VN. Synthetic endpoints, native lock-status
+fixture and narrow synthetic busctl monitor fixture; never run against the
+user's actual capture graph. Check connected/unlinked/excluded/denied and mixed
+resources, timer cue, active-only width/rows, accessible contrast, hover and
+DND independence, lock/owner/monitor acknowledgement loss, stale replies,
+fixed reserve/mask, no identity in status. Matching-runtime actual PipeWire
+validation must use private synthetic graph/daemon without host devices or
+session bus. Unverified runtime/platform behavior remains explicit.
+
 ## Cloud verification
 
 Use actual Quickshell binary matching Qt if available. Default test harness

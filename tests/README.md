@@ -40,6 +40,26 @@ Uses synthetic app catalogs including duplicate display names, Unicode
 queries and hidden entries; checks exact result identity/order, calculator,
 calendar rollover, and identical/changed wallpaper models.
 
+## Active capture privacy regression
+
+```sh
+node tests/privacy-graph-test.cjs
+LC_ALL=en_US.UTF-8 ISLAND_TEST_PRIVACY_ONLY=1 ISLAND_TEST_SOFTWARE_CLIP=1 tests/run-shell-adapter.sh .
+LC_ALL=vi_VN.UTF-8 ISLAND_TEST_ADAPTER_WIDTH=420 QT_SCALE_FACTOR=1.5 ISLAND_TEST_PRIVACY_ONLY=1 ISLAND_TEST_SOFTWARE_CLIP=1 tests/run-shell-adapter.sh .
+```
+
+Pure JS graph test covers linked/unlinked/excluded/missing/unready endpoints,
+video technical markers, mixed and duplicate captures, sanitized bounded app
+names only behind explicit gate, and overflow. Actual-root adapter uses fake
+PipeWire endpoint objects, native Noctalia CLI fixture and `privacy-fixture/`
+busctl (synthetic registration ACK and lock/owner events only). Test real
+pointer hover, active-only dot geometry and rows, timer cue, contrast and
+accessibility, locale, DND/preview independence, lock/owner/ACK loss, stale
+async status, backend disappearance, fixed reserve/surface and IPC redaction.
+No real capture metadata, audio, video, application contents, notification
+messages or user session bus is accessed. Native backend verification uses
+only a private synthetic PipeWire graph; no direct V4L2 assertion.
+
 ## Notification preview regression
 
 ```sh

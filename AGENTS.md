@@ -66,6 +66,14 @@ every document:
   handback remain manual; guard restores bar separately, never implicitly
   change notification mode during update. No polkit agent or Hyprland backend.
   Noctalia core remains functional, including Floating Wallhaven and Accordion.
+- Capture privacy dots indicate linked PipeWire graph resources, not process
+  presence or proof of media flowing. Allocate width/overview rows only while
+  active. Gate ephemeral application.name details on actual hover + freshly
+  confirmed native unlock and acknowledged narrow lock/owner subscription;
+  clear on leave, ambiguity, graph/owner loss or lock. DND-independent;
+  no media contents, titles, duration, history, logs, status IPC or device
+  control. Preserve fixed reserve; do not claim direct-V4L2 or all screen
+  sharing detection.
 - Use installed services and fonts; don't introduce a heavyweight runtime,
   dependency bundle, global configuration or autostart without request.
 - Documentation is part of every functionality change, bug fix or

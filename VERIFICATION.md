@@ -993,3 +993,59 @@ No runtime
 behavior, dependency, test or configuration change. Non-document tracked
 blob hashes and modes were compared against the parent; all are identical.
 This documentation change does not constitute new native/runtime validation.
+
+## Active capture privacy indicators
+
+Base `4a7bf285c382c7ac8de3b28f74024c4077654f7f8a791d47c6d5c289636f4915`.
+Native source audit: KineticWE 0.2.3's vendored Noctalia 5.8
+`src/pipewire/pipewire_service.cpp` (capture and privacy state) counts linked
+eligible `Stream/Input/Audio` endpoints, excluding node.link-group,
+node.passive and stream.capture.sink. It counts graph link existence, not
+frames/audio flowing. Video capture uses linked video endpoints/technical
+screen identifiers, also monitors direct V4L2 opens and supports per-kind
+regex filters. No public Noctalia capture IPC was found. Actual user native
+regex values were checked empty without reading graph/app contents. Tide
+uses existing Quickshell PipeWire registry and relevant node trackers, no
+second capture daemon or polling. KineticWE screencast source's
+`kwin-screencast-` node-name prefix was verified from compositor source.
+The same linked-presence rule may include paused/muted connected streams;
+direct V4L2, all screen backend variants and custom native regex filters are
+not covered. PipeWire graph caps: 512 nodes, 512 groups, 128 tracked nodes.
+
+Green mic/red camera/amber screen dots (adjusted to surface contrast) and
+localized accessible type labels, zero inactive width, timer/clock-aware
+compact geometry, active-only expanded overview rows, fixed 42 logical px
+reserve. Hover expands directly even if peek enabled. Application identity
+only `application.name`, bounded/sanitized (40 Unicode characters, three
+names per kind), ephemeral and absent outside eligible hover. No call
+content, media payload, titles, channel/participants/duration, logs, history,
+status IPC, or device actions. DND/notification preferences do not suppress
+privacy capture status. Fresh native lock check requires narrow ScreenSaver
+ActiveChanged and owner-change monitor registration acknowledgement; then
+NameHasOwner and strict `locked:false`. Generation/epoch fencing and
+monitor/owner/graph/hover loss block stale disclosure. Native ext-session-lock
+remains authoritative. No lock polling or lockscreen changes.
+
+- Pure synthetic graph tests **12/12** passed (linked/unlinked/filtered,
+  unready/missing backend, camera/screen, dedup/mixed kinds, names gated,
+  sanitized and bounded, graph overflow).
+- Actual-root cloud EN **81/81**, 645 sampled frames, at preceding gate
+  version (before replacing process-start delay with explicit monitor ACK);
+  previous root notification regression with no capture **118/118**.
+  Includes real test pointer hover, timer cue, compact reflow, lock/owner
+  loss, stale delayed reply, DND independence, no app identity in status.
+  Final ACK revision actual-root EN retry **91/91**, 896 sampled frames,
+  including explicit absent-ACK denial. Cloud Qt 6.12.0-built Quickshell
+  with Qt 6.12.1 runtime warned of ABI mismatch; scaled VI startup and
+  first final EN ACK run exited 139 (EN passed assertions through
+  absent-ACK hover entry). Preserve as runtime-failure evidence, not a
+  successful check; matching-runtime VI and native regressions still needed.
+- Independent matching Fedora private D-Bus probe verified native busctl
+  text monitor acknowledgement on stderr after BecomeMonitor and exact
+  ActiveChanged/NameOwnerChanged header formatting, unrelated synthetic
+  signal excluded. Independent private PipeWire synthetic camera/screen
+  links and node types verified; linkGroups state -1 despite tracked links
+  active, supporting link-presence classification. No host graph, actual
+  media, user notification content, or private app metadata was accessed.
+  Exact final native service/EN+VI/root regression remains required at
+  source freeze. No live activation or real Wayland/input/GPU proof.

@@ -12,6 +12,13 @@ UI toggle/DND independence and unchanged reserve; no real notifications or nativ
 
 For controller open-page changes run `python3 tests/test_open_page.py`; never dispatch a real panel in fixture tests.
 
+Privacy changes: synthetic graph Node tests and actual-root isolated EN/VI
+ISLAND_TEST_PRIVACY_ONLY checks, including mixed links, exclusion/denial,
+active/no-placeholder layout, timer cue, hover identities, DND independence,
+lock/owner/monitor registration loss, stale replies and no IPC identity.
+A native PipeWire probe must use a private synthetic graph/daemon only;
+never inspect the user's actual capture graph, stream metadata or contents.
+
 ## Documentation contract
 
 For every functionality change, bug fix or architecture decision, update

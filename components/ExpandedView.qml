@@ -10,6 +10,12 @@ Item {
     required property var media
     property var battery: null
     property var network: null
+    property var privacyCaptures: []
+    property bool privacyDetailsUnlocked: false
+    readonly property real privacyHeight: Theme.privacyDetailHeight(privacyCaptures.length)
+    readonly property bool showPrivacy: privacyCaptures.length > 0
+        && height >= Theme.heightFor("expanded", false, false) + privacyHeight
+    readonly property real contentHeight: Math.max(0, navigation.y - (showPrivacy ? privacyHeight : 0))
     required property var countdown
     signal calendarRequested
     signal controlRequested
@@ -43,7 +49,7 @@ Item {
         id: centerColumn
         x: expanded.clockWidth
         width: Math.max(0, rightColumn.x - x - 7)
-        height: navigation.y
+        height: expanded.contentHeight
         visible: width >= 28
         readonly property bool mini: width < 54
         Column {
@@ -90,13 +96,25 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: Theme.padding
         width: Math.min(264, Math.max(126, (parent.width - expanded.clockWidth - Theme.padding) * (expanded.compact ? .83 : .75)))
-        height: navigation.y
+        height: expanded.contentHeight
         MediaCard {
             anchors.verticalCenter: parent.verticalCenter
             width: parent.width
             flat: true
             media: expanded.media
         }
+    }
+
+    PrivacyDetails {
+        objectName: "overview-privacy-details"
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: Theme.padding
+        anchors.rightMargin: Theme.padding
+        y: navigation.y - height - 4
+        captures: expanded.shown && expanded.showPrivacy ? expanded.privacyCaptures : []
+        revealIdentity: expanded.shown && expanded.privacyDetailsUnlocked
+        visible: captures.length > 0
     }
 
     RowLayout {

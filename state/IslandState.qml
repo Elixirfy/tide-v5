@@ -8,6 +8,7 @@ Scope {
     property string baseMode: "collapsed"
     property string pickerParent: "collapsed"
     property bool pointerInside: false
+    property bool privacyHoverActive: false
     property bool pinned: false
     property bool suppressHover: false
     property bool handoffPending: false
@@ -223,7 +224,7 @@ Scope {
         onTriggered: {
             if (state.pointerInside && state.baseMode === "collapsed" && state.hoveringAllowed
                 && !osdTimer.running && !notificationTimer.running)
-                state.show(Config.enableMidStepHover ? "peek" : "expanded");
+                state.show(Config.enableMidStepHover && !state.privacyHoverActive ? "peek" : "expanded");
         }
     }
 

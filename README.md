@@ -22,6 +22,23 @@ mở đầu. Tối ưu tìm app/lịch/scanning hình nền và cleanup cue, gi�
 chất lượng ảnh, chuyển động và hành vi; chưa có số đo giảm RAM.
 Không cần cài bộ font hay runtime bổ sung.
 
+### Báo tài nguyên đang được sử dụng
+
+Pill chỉ rộng thêm khi PipeWire có kết nối capture phù hợp: chấm xanh
+microphone, đỏ camera, vàng chia sẻ màn hình (tự điều chỉnh tương phản
+với theme). Hover pill để mở overview, xem loại tài nguyên và tên ứng dụng
+nếu trạng thái unlock vừa được Noctalia xác nhận. Rời hover, khóa máy,
+mất kết nối hoặc không xác minh được unlock sẽ ẩn tên ứng dụng. Không có
+capture thì không chừa khoảng trống; reserve vẫn 42px. Độc lập với DND
+và thiết lập preview thông báo.
+
+Dựa trên liên kết capture thực tế, không phải app đang mở; stream còn liên
+kết dù tạm dừng/mute vẫn có thể được báo. Không đọc audio/video, tiêu đề,
+người tham gia, nội dung hay thời lượng cuộc gọi. Không thu thập tên ngoài
+hover, lịch sử hoặc log app. Chỉ nhận diện metadata PipeWire; chưa bao phủ
+camera V4L2 truy cập trực tiếp, mọi backend chia sẻ màn hình hoặc regex
+lọc riêng của Noctalia. Nếu PipeWire/backend unavailable, không bịa trạng thái.
+
 ## Phát triển và tài liệu
 
 Mỗi thay đổi chức năng, sửa lỗi hoặc quyết định kiến trúc phải cập nhật

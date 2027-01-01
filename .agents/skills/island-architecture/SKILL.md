@@ -28,6 +28,14 @@ and only the relevant view/service before editing.
   KineticNightLight), NotificationService + notification_probe.py.
   See [island-backends](../island-backends/SKILL.md) for contracts.
 
+- Capture privacy: PrivacyService/PrivacyCaptureModel share the existing
+  PipeWire singleton and derive active kinds from bounded linked endpoints.
+  PrivacyHoverGate is active only during expanded pointer hover with capture,
+  verifies native unlock independently of notification mode/DND, and supplies
+  transient, sanitized names to the existing single IslandShell overview.
+  Active-only dot width and overview height change inside the unchanged
+  envelope and exclusive zone; no separate privacy window/base mode or IPC.
+
 ## Geometry and mode contract
 
 Top layer Overlay, output selected by Config.monitor or first available,

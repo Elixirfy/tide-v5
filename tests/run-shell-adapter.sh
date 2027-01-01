@@ -19,6 +19,11 @@ cp "$base/tests/noctalia-fixture.sh" "$work/bin/noctalia-kwe"
 chmod +x "$work/bin/noctalia-kwe"
 export PATH="$work/bin:$PATH" ISLAND_SHELL_ADAPTER=1
 export ISLAND_FIXTURE_LOG="$work/noctalia-calls.log"
+if [ "${ISLAND_TEST_PRIVACY_ONLY:-0}" = 1 ]; then
+    cp "$base/tests/privacy-fixture/busctl" "$work/bin/busctl"
+    export ISLAND_PRIVACY_STATE="$work/privacy-state.json"
+    printf '%s\n' '{"seq":0,"owner":true,"locked":false,"event":"ActiveChanged"}' > "$ISLAND_PRIVACY_STATE"
+fi
 # Full entry point smoke: the cloud offscreen platform has no PanelWindow backend.
 set +e
 timeout 5s "$qs" -p "$work/config" --no-color > "$base/tests/shell-merged-entry.log" 2>&1
@@ -39,12 +44,14 @@ timeout 20s "$qs" -p "$work/config/shell-adapter-test.qml" --no-color 2>&1 | tee
 grep -E 'SHELL_TEST_RESULT checks=[0-9]+ failures=0' "$base/tests/shell-adapter-test.log"
 if grep -q 'SHELL_FAIL:' "$base/tests/shell-adapter-test.log"; then exit 1; fi
 cp "$work/noctalia-calls.log" "$base/tests/shell-adapter-noctalia.log"
-if [ "${ISLAND_TEST_NOTIFICATION_ONLY:-0}" != 1 ]; then
+if [ "${ISLAND_TEST_NOTIFICATION_ONLY:-0}" != 1 ] && [ "${ISLAND_TEST_PRIVACY_ONLY:-0}" != 1 ]; then
     grep -F 'msg panel-toggle noctalia/wallhaven:browser' "$base/tests/shell-adapter-noctalia.log"
     grep -F 'msg panel-toggle launcher /calc' "$base/tests/shell-adapter-noctalia.log"
     grep -F 'msg settings-open' "$base/tests/shell-adapter-noctalia.log"
 fi
-grep -F 'msg panel-open control-center notifications' "$base/tests/shell-adapter-noctalia.log"
+if [ "${ISLAND_TEST_PRIVACY_ONLY:-0}" != 1 ]; then
+    grep -F 'msg panel-open control-center notifications' "$base/tests/shell-adapter-noctalia.log"
+fi
 
 # Opening native pages is read-only. Fail if any test accidentally executes
 # a power, session, theme, wallpaper or capture action.

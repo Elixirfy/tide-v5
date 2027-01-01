@@ -43,6 +43,19 @@ current change must not reorder same-folder thumbnails or change the capped
 catalog. External current is a separate tail; real removal/source changes
 reconcile normally.
 
+PrivacyService tracks bounded relevant nodes/link groups through the existing
+Quickshell PipeWire singleton. An eligible linked Stream/Input/Audio node
+(excluding loopback/passive/capture sink) is microphone; linked video consumer
+with technical screen-source marker is screen sharing, otherwise Video/Source
+is camera. Link existence, not playback/link-group state, matches native
+capture semantics. Direct V4L2 and custom native regex filters are not mirrored.
+Read application.name only for ephemeral hovered, freshly verified unlocked
+view; sanitize, bound and deduplicate names, never use title/media fields.
+PrivacyHoverGate registers only ScreenSaver ActiveChanged and NameOwnerChanged,
+waits for busctl's successful monitor acknowledgement before querying native
+owner/lock, clears names on event/owner/monitor/graph loss and hover exit;
+epoch fences delayed replies. No steady polling, native settings or DND gate.
+
 ## Documentation contract
 
 For every functionality change, bug fix or architecture decision, update

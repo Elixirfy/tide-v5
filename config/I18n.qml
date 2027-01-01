@@ -46,6 +46,11 @@ QtObject {
         "Next month": "Tháng sau",
         "Back": "Quay lại",
         "Toggle microphone": "Bật hoặc tắt mic",
+        "Microphone in use": "Đang dùng mic",
+        "Camera in use": "Đang dùng camera",
+        "Screen sharing": "Đang chia sẻ màn hình",
+        "Application unavailable": "Chưa rõ ứng dụng",
+        "Details hidden": "Ẩn thông tin ứng dụng",
         "Night Light": "Ánh sáng đêm",
         "Unpin Control Center": "Bỏ ghim bảng điều khiển",
         "Pin Control Center": "Ghim bảng điều khiển",
@@ -242,6 +247,11 @@ QtObject {
 
     function tr(key: string): string {
         return language === "vi" ? (vietnamese[key] || key) : key;
+    }
+
+    function privacyKind(kind: string): string {
+        return tr(kind === "mic" ? "Microphone in use"
+            : kind === "camera" ? "Camera in use" : "Screen sharing");
     }
 
     function format(key: string, args): string {

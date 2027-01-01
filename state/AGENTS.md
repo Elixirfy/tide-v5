@@ -10,6 +10,10 @@ returns collapsed. Returning to overview outside the pointer gets bounded entry 
 Direct shortcut open is idempotent.
 Fast Escape during reveal still collapses, hover overview must not steal keyboard focus.
 
+Active capture hover opens overview directly even with optional peek enabled;
+inactive hover behavior stays unchanged. Do not create a competing privacy
+mode, pin it or override explicit navigation, OSD and notification priority.
+
 ## Documentation contract
 
 For every functionality change, bug fix or architecture decision, update
