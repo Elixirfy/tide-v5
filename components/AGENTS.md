@@ -8,3 +8,12 @@ immediately on exit. Preserve picker motion and stable input masks. Keyboard tar
 never activate a shifted model index after asynchronous removal/reorder.
 Control Center's Island preview switch binds NotificationPreference only; native DND stays separate.
 Keep the row keyboard/focus accessible, localized and within the existing fixed panel geometry.
+
+Independent notification mode is explicit and process-scoped: keep normal mode's
+Noctalia preview untouched, lazy-create own QML client only when the guarded
+launch authorizes it. The preview toggle suppresses presentation, not daemon
+ownership. Own DND/history are separate from Noctalia. History opens in the
+existing Control Center, disappears on close/unsafe gate, and only invokes an
+active record's matching revision. Never send notification content through IPC
+status, argv, logs or automatic network/image fetches. Root and client tests use
+only synthetic private stdio, no real notification bus.

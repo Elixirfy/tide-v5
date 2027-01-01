@@ -11,6 +11,9 @@ import "components"
 
 ShellRoot {
     id: root
+    readonly property bool independentNotifications: Quickshell.env("TIDE_INDEPENDENT_NOTIFICATIONS") === "1"
+    readonly property var ownedNotifications: independentNotifications ? independentLoader.item : null
+    readonly property var notifications: independentNotifications ? ownedNotifications : notificationService
 
     function openNoctaliaPanel(panelName: string): bool {
         // The bridge executes only allowlisted, capability-checked UI intents.
@@ -18,6 +21,11 @@ ShellRoot {
                "control-center", "session", "settings", "calculator", "theme",
                "network", "audio", "power", "bluetooth", "screenshot"].includes(panelName))
             return false;
+        if (panelName === "notifications" && independentNotifications) {
+            IslandState.show("controlCenter");
+            if (ownedNotifications) ownedNotifications.setHistoryOpen(true);
+            return true;
+        }
         if (panelName === "screenshot" && !noctalia.screenshotAvailable)
             return false;
         IslandState.beginHandoff();
@@ -50,7 +58,7 @@ ShellRoot {
     // Read-only Noctalia active snapshots; no competing daemon.
     NotificationService {
         id: notificationService
-        enabled: NotificationPreference.enabled
+        enabled: !root.independentNotifications && NotificationPreference.enabled
         onArrived: (app, title, body, desktopEntry, verifiedIcon) => {
             if (!notificationService.safeToShow || !IslandState.notifyRich(app, title, body, desktopEntry, verifiedIcon))
                 IslandState.dismissNotification();
@@ -62,6 +70,19 @@ ShellRoot {
         }
         onAvailableChanged: {
             if (!available) IslandState.dismissNotification();
+        }
+    }
+    LazyLoader {
+        id: independentLoader
+        active: root.independentNotifications
+        IndependentNotificationService {
+            previewEnabled: NotificationPreference.enabled
+            onArrived: (app, title, body, desktopEntry, verifiedIcon) => {
+                if (!safeToShow || !IslandState.notifyRich(app, title, body, desktopEntry, verifiedIcon))
+                    IslandState.dismissNotification();
+            }
+            onPreviewClosed: IslandState.dismissNotification()
+            onUnsafe: IslandState.dismissNotification()
         }
     }
     NoctaliaBridge {
@@ -116,6 +137,7 @@ ShellRoot {
             battery: batteryService
             network: networkService
             control: noctalia
+            ownedNotifications: root.independentNotifications ? root.ownedNotifications : null
             countdown: timerService
             onOpenPanel: panelName => root.openNoctaliaPanel(panelName)
         }
@@ -138,6 +160,8 @@ ShellRoot {
         function onBaseModeChanged() {
             // A deliberate reopen cancels the queued external handoff.
             if (IslandState.baseMode !== "collapsed") root.cancelHandoff();
+            if (IslandState.baseMode !== "controlCenter" && root.ownedNotifications)
+                root.ownedNotifications.setHistoryOpen(false);
         }
     }
 
@@ -205,8 +229,10 @@ ShellRoot {
                 theme: noctalia.themeAvailable,
                 session: noctalia.sessionAvailable,
                 notificationsEnabled: NotificationPreference.enabled,
-                notificationsAvailable: notificationService.available,
-                notificationsSafe: notificationService.safeToShow,
+                notificationsAvailable: notifications?.available ?? false,
+                notificationsSafe: notifications?.safeToShow ?? false,
+                independentNotifications: root.independentNotifications,
+                notificationReceiverPid: ownedNotifications?.receiverPid ?? null,
                 notificationActive: IslandState.notificationActive,
                 reservedTop: panel.reservedZone,
                 timerRunning: timerService.running,

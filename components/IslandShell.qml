@@ -15,6 +15,7 @@ ClippingRectangle {
     property var battery: null
     property var network: null
     property var control: null
+    property var ownedNotifications: null
     signal openPanel(string panel)
 
     readonly property string mode: IslandState.mode
@@ -146,6 +147,7 @@ ClippingRectangle {
         battery: shell.battery
         network: shell.network
         control: shell.control
+        ownedNotifications: shell.ownedNotifications
         onPinRequested: IslandState.togglePinned()
         onBackRequested: IslandState.show("expanded")
         onLauncherRequested: IslandState.show("launcher")

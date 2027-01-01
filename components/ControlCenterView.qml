@@ -15,6 +15,7 @@ Item {
     property var network: null
     property var battery: null
     property var control: null
+    property var ownedNotifications: null
     signal pinRequested
     signal backRequested
     signal launcherRequested
@@ -24,7 +25,8 @@ Item {
     readonly property bool wifiAvailable: network ? network.wifiAvailable : Networking.wifiHardwareEnabled
     readonly property bool wifiEnabled: network ? network.wifiEnabled : Networking.wifiEnabled
     readonly property bool wifiToggleAvailable: wifiAvailable && (network ? network.wifiHardwareEnabled : Networking.wifiHardwareEnabled)
-    readonly property bool dndAvailable: control?.dndAvailable ?? false
+    readonly property bool dndAvailable: ownedNotifications ? ownedNotifications.available : (control?.dndAvailable ?? false)
+    readonly property bool dndEnabled: ownedNotifications ? ownedNotifications.dnd : (control?.dndEnabled ?? false)
     readonly property bool nightAvailable: control?.nightLightAvailable ?? false
 
     function refresh(): void {
@@ -32,7 +34,20 @@ Item {
             control.refreshStatus();
     }
     onVisibleChanged: refresh()
-    onEnabledChanged: refresh()
+    function revealHistory(): void {
+        if (enabled && ownedNotifications?.historyOpen && !scroll.dragging)
+            scroll.contentY = Math.max(0, Math.min(historySection.y, scroll.contentHeight - scroll.height));
+    }
+    onEnabledChanged: {
+        refresh();
+        if (enabled) Qt.callLater(revealHistory);
+        else if (ownedNotifications) ownedNotifications.setHistoryOpen(false);
+    }
+    Connections {
+        target: panel.ownedNotifications
+        function onHistoryOpenChanged() { Qt.callLater(panel.revealHistory); }
+        function onHistoryChanged() { Qt.callLater(panel.revealHistory); }
+    }
     onControlChanged: refresh()
 
     ActionButton {
@@ -120,10 +135,13 @@ Item {
                 }
                 HardwareTile {
                     Layout.fillWidth: true; Layout.minimumWidth: 0
-                    glyph: "minusCircle"; title: I18n.tr("Do Not Disturb")
-                    detail: panel.dndAvailable ? (panel.control.dndEnabled ? I18n.tr("On") : I18n.tr("Off")) : I18n.tr("Unavailable")
-                    primaryAvailable: panel.dndAvailable; selected: panel.control?.dndEnabled ?? false
-                    onClicked: panel.control.toggleDnd()
+                    glyph: "minusCircle"; title: panel.ownedNotifications ? I18n.tr("Island Do Not Disturb") : I18n.tr("Do Not Disturb")
+                    detail: panel.dndAvailable ? (panel.dndEnabled ? I18n.tr("On") : I18n.tr("Off")) : I18n.tr("Unavailable")
+                    primaryAvailable: panel.dndAvailable; selected: panel.dndEnabled
+                    onClicked: {
+                        if (panel.ownedNotifications) panel.ownedNotifications.setDnd(!panel.dndEnabled);
+                        else panel.control.toggleDnd();
+                    }
                 }
 
             }
@@ -247,6 +265,7 @@ Item {
             }
             Rectangle {
                 Layout.fillWidth: true; Layout.preferredHeight: panel.media.available ? 94 : 118; radius: 12; color: Theme.subtleCard
+                visible: !panel.ownedNotifications
                 Column {
                     anchors.centerIn: parent; spacing: 7
                     Rectangle {
@@ -271,7 +290,83 @@ Item {
                 Accessible.name: I18n.tr("Noctalia notification history")
                 Accessible.onPressAction: panel.openPanel("notifications")
             }
-
+            ColumnLayout {
+                id: historySection
+                Layout.fillWidth: true
+                visible: panel.ownedNotifications !== null
+                spacing: 6
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text {
+                        Layout.fillWidth: true
+                        text: panel.ownedNotifications?.safeToShow ? I18n.tr("Island history") : I18n.tr("Unavailable")
+                        font.family: Theme.bodyFont; font.pixelSize: 12; color: Theme.muted
+                    }
+                    ActionButton {
+                        glyph: "bell"; buttonSize: 27; hint: I18n.tr("Open notification history")
+                        enabled: panel.ownedNotifications?.safeToShow ?? false
+                        onClicked: panel.ownedNotifications.setHistoryOpen(true)
+                    }
+                    ActionButton {
+                        glyph: "close"; buttonSize: 27; hint: I18n.tr("Clear history")
+                        enabled: (panel.ownedNotifications?.history.length ?? 0) > 0
+                        onClicked: panel.ownedNotifications.clearHistory()
+                    }
+                }
+                Repeater {
+                    model: panel.ownedNotifications?.history ?? []
+                    delegate: Rectangle {
+                        id: historyRow
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: historyContent.implicitHeight + 14
+                        radius: 11; color: Theme.subtleCard
+                        ColumnLayout {
+                            id: historyContent
+                            anchors.left: parent.left; anchors.right: parent.right
+                            anchors.top: parent.top; anchors.margins: 7
+                            spacing: 3
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Text {
+                                    Layout.fillWidth: true; Layout.minimumWidth: 0
+                                    text: modelData.title || modelData.app
+                                    textFormat: Text.PlainText; elide: Text.ElideRight
+                                    color: Theme.text; font.family: Theme.bodyFont; font.pixelSize: 12; font.weight: Font.DemiBold
+                                }
+                                ActionButton {
+                                    glyph: "close"; buttonSize: 25
+                                    hint: I18n.tr("Dismiss notification")
+                                    enabled: modelData.active
+                                    onClicked: panel.ownedNotifications.dismiss(historyRow.modelData.id, historyRow.modelData.revision)
+                                }
+                            }
+                            Text {
+                                Layout.fillWidth: true; Layout.minimumWidth: 0
+                                visible: text.length > 0
+                                text: modelData.body
+                                textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere; maximumLineCount: 3; elide: Text.ElideRight
+                                color: Theme.muted; font.family: Theme.bodyFont; font.pixelSize: 11
+                            }
+                            Repeater {
+                                model: historyRow.modelData.active ? historyRow.modelData.actions : []
+                                delegate: Button {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    text: modelData.label || I18n.tr("Open")
+                                    enabled: panel.ownedNotifications?.safeToShow ?? false
+                                    contentItem: Text {
+                                        text: parent.text; textFormat: Text.PlainText; elide: Text.ElideRight
+                                        horizontalAlignment: Text.AlignHCenter; color: Theme.text
+                                        font.family: Theme.bodyFont; font.pixelSize: 11
+                                    }
+                                    onClicked: panel.ownedNotifications.invoke(historyRow.modelData.id, historyRow.modelData.revision, modelData.key)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
