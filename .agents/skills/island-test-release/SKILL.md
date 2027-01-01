@@ -155,6 +155,14 @@ fallback. Keep launcher path and update/start exit semantics stable;
 document changes in README/VERIFICATION and relevant AGENTS/skills in
 the same commit. Report native validation separately from fixture tests.
 
+For internal shortcut routing, run `python3 tests/test_open_page.py`:
+verify exact owned PID routing, inactive/stale/locked/busy refusal and no
+native fallback. Keep `open-page` idempotent; bindings are opt-in.
+Run `python3 tests/test_shortcut_desktop.py` for renderer-only desktop entry;
+see scripts/SHORTCUTS.md for private KGlobalAccelD fixture vs real acceptance.
+Run `ISLAND_INPUT_QML=navigation-interaction.qml tests/run-input.sh`
+in EN and compact VI for direct navigation, label fit and actual Tab/Enter.
+
 Independent notifications: run core and GLib protocol tests, client/root offscreen
 fixtures, handoff and legacy supervisor/chaos/update tests. Run real D-Bus integration
 only in the dedicated synthetic temporary bus (native Fedora private bus accepted;

@@ -49,7 +49,7 @@ Item {
             visible: row.applied || row.configured
             color: Theme.accent
             font.family: Theme.bodyFont
-            font.pixelSize: 9
+            font.pixelSize: Theme.smallSize
         }
         PaletteDots {
             colors: row.colors

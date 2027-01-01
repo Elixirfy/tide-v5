@@ -16,7 +16,7 @@ Item {
             Layout.alignment: Qt.AlignHCenter
             text: I18n.tr("TIMER")
             font.family: Theme.bodyFont
-            font.pixelSize: 10
+            font.pixelSize: Theme.smallSize
             font.letterSpacing: 2
             color: Theme.muted
         }

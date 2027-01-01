@@ -144,7 +144,21 @@ elif name == "qs":
             print(f'No running instances for "{args[2]}/shell.qml"\nUse --all to list all instances.')
     elif args[:2] == ["ipc", "--pid"]:
         pid = int(args[2])
-        if pid != state["child"] or not alive(pid) or args[3:] != ["call", "island", "status"]:
+        if pid != state["child"] or not alive(pid):
+            raise SystemExit(3)
+        if args[3:6] == ["call", "island", "showMode"] and len(args) == 7:
+            mode = args[6]
+            if mode not in {"launcher", "wallpaper", "theme", "controlCenter", "expanded"}:
+                event("UNEXPECTED-PAGE")
+                raise SystemExit(3)
+            event("page-attempt:" + mode)
+            if not state.get("page_reply", True):
+                emit(False)
+            else:
+                event("page:" + mode, lambda s: s.update(base_mode=mode))
+                emit(True)
+            raise SystemExit(0)
+        if args[3:] != ["call", "island", "status"]:
             raise SystemExit(3)
         if state["hang_ipc"]:
             time.sleep(4)

@@ -168,6 +168,9 @@ Scope {
     readonly property var dateLocale: I18n.locale
     readonly property int motion: 300
     readonly property int fast: 160
+    readonly property int smallSize: 12
+    readonly property int labelSize: 13
+    readonly property int bodySize: 14
     Text { id: systemFontProbe; visible: false }
     readonly property string displayFont: systemFontProbe.font.family || font(["SF Pro Display", "Inter", "Red Hat Display"])
     readonly property string bodyFont: systemFontProbe.font.family || font(["SF Pro Display", "Inter", "Noto Sans"])

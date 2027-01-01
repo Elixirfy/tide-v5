@@ -132,13 +132,13 @@ Rectangle {
             Layout.fillWidth: true
             visible: hero.colors.length === 0
             text: I18n.tr("No preview colors")
-            color: hero.mutedColor; font.family: Theme.bodyFont; font.pixelSize: 10
+            color: hero.mutedColor; font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize
             elide: Text.ElideRight
         }
         Text {
             Layout.fillWidth: true; Layout.minimumWidth: 0
             text: hero.statusText
-            color: hero.mutedColor; font.family: Theme.bodyFont; font.pixelSize: 10
+            color: hero.mutedColor; font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize
             textFormat: Text.PlainText; elide: Text.ElideRight
         }
     }

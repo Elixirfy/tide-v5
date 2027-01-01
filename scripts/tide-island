@@ -26,6 +26,8 @@ VALIDATE_INTERVAL = 60.0
 START_TIMEOUT = 12.0
 CONTROL_TIMEOUT = 35.0
 REPLY_LIMIT = 256 * 1024
+PAGE_MODES = {"search": "launcher", "wallpaper": "wallpaper", "theme": "theme",
+              "control": "controlCenter", "overview": "expanded"}
 
 
 class Failure(Exception):
@@ -965,6 +967,32 @@ def show_status(rt):
     print(f"{text}: {data.get('reason', 'no status')}")
 
 
+def open_page(config, rt, page):
+    required(page in PAGE_MODES, "Unknown page; use " + ", ".join(PAGE_MODES))
+
+    def active(data):
+        return (data and data.get("phase") == "active" and data.get("restore") is True
+                and data.get("launch_pending") is False and data.get("transfer_pending") is False
+                and data.get("config") == str(config) and data.get("script") == str(SCRIPT)
+                and rt.session_alive() and data.get("session_stamp") == rt.socket_stamp
+                and not rt.rollback_requested(data["generation"])
+                and owned_guard(data) and owned_child(data) and same_process(data.get("sentinel")))
+
+    data = rt.load()
+    required(active(data), "Tide is not the active managed Island")
+    qs = executable("qs")
+    required(qs == data.get("qs"), "Quickshell executable changed")
+    record = data["child"]
+    owned_health(data, record)
+    native = native_status()
+    required(not native["locked"] and not native["barVisible"], "Tide unavailable while locked or native bar visible")
+    latest = rt.load()
+    required(latest == data and active(latest), "Tide activation changed; page request refused")
+    # Only open an internal page, never start/restart or fall back to a native panel.
+    reply = run([qs, "ipc", "--pid", str(record["pid"]), "call", "island", "showMode", PAGE_MODES[page]])
+    required(json_value(reply) is True and same_process(record), "Owned Island refused or lost page IPC")
+
+
 def request_stop(rt, data, force_show=False):
     if data and owned_guard(data):
         marker_ready = False
@@ -1182,8 +1210,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=SCRIPT.parent.parent)
     parser.add_argument("--rollback", action="store_true", help="show native bar and stop owned Island")
-    parser.add_argument("action", nargs="?", choices=("toggle", "start", "stop", "rollback", "check", "status", "update", "_supervise", "_launch"), default="toggle")
-    parser.add_argument("generation", nargs="?", help=argparse.SUPPRESS)
+    parser.add_argument("action", nargs="?", choices=("toggle", "start", "stop", "rollback", "check", "status", "update", "open-page", "_supervise", "_launch"), default="toggle")
+    parser.add_argument("generation", nargs="?", metavar="PAGE", help="open-page: " + ", ".join(PAGE_MODES))
     parser.add_argument("--gate-fd", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--qs-executable", help=argparse.SUPPRESS)
     parser.add_argument("--independent-notifications", action="store_true",
@@ -1202,6 +1230,10 @@ def main():
         if action == "_supervise":
             required(re.fullmatch(r"[0-9a-f]{32}", args.generation or ""), "Invalid supervisor generation")
             supervised(config, rt, args.generation, args.independent_notifications)
+            return 0
+        if action == "open-page":
+            with rt.lock("control.lock"):
+                open_page(config, rt, args.generation)
             return 0
         required(args.generation is None, "Unexpected argument")
         if action == "status":

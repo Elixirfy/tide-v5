@@ -65,7 +65,7 @@ Item {
                     text: I18n.locale.dayName((I18n.firstDayOfWeek + index) % 7, Locale.ShortFormat)
                     color: Theme.muted
                     font.family: Theme.bodyFont
-                    font.pixelSize: 10
+                    font.pixelSize: Theme.smallSize
                 }
             }
 
@@ -91,7 +91,7 @@ Item {
                         text: I18n.digits(String(cell.day.getDate()), true)
                         color: cell.today ? Theme.accentInk : Theme.text
                         font.family: Theme.bodyFont
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.labelSize
                         font.weight: cell.today ? Font.Bold : Font.Normal
                     }
                 }

@@ -173,6 +173,7 @@ ShellRoot {
             IslandState.show("power");
             check(IslandState.mode === "power" && IslandState.panelOpen
                 && !IslandState.osd("volume", 0.4, false), "power page is protected state only");
+            IslandState.show("expanded");
             IslandState.show("theme");
             check(IslandState.mode === "theme" && IslandState.panelOpen && IslandState.keyboardPanel,
                 "theme browser is a protected keyboard panel");
@@ -185,7 +186,7 @@ ShellRoot {
         { delay: Theme.motion + 32 + Config.panelEntryGrace + Config.panelLeaveDelay + 150, run: function() {
             check(IslandState.mode === "theme" && IslandState.keyboardPanel,
                 "theme browser remains open past ordinary entry/leave delay while keyboard browsing");
-            IslandState.toggle("theme", "expanded");
+            IslandState.backFromPicker();
             check(IslandState.mode === "expanded" && !IslandState.keyboardPanel,
                 "explicit back from theme browser restores ordinary overview behavior");
             IslandState.show("wallpaper");
@@ -203,6 +204,24 @@ ShellRoot {
             IslandState.show("collapsed");
             check(!IslandState.keyboardPanel, "explicit wallpaper dismissal restores ordinary state");
             check(!IslandState.panelEntryPending, "deliberate dismissal cancels stale entry grace");
+            IslandState.show("launcher");
+            IslandState.show("wallpaper");
+            IslandState.backFromPicker();
+            check(IslandState.mode === "launcher", "launcher-origin picker returns to launcher");
+            IslandState.show("collapsed");
+            IslandState.mouseChanged(false);
+            IslandState.show("theme");
+            IslandState.backFromPicker();
+            check(IslandState.mode === "collapsed", "direct theme shortcut Back closes to desktop");
+            IslandState.show("wallpaper");
+            IslandState.backFromPicker();
+            check(IslandState.mode === "collapsed", "direct wallpaper shortcut Back closes to desktop");
+            IslandState.show("expanded");
+            IslandState.show("wallpaper");
+            IslandState.backFromPicker();
+            check(IslandState.mode === "expanded" && IslandState.panelEntryPending,
+                "overview-origin Back preserves destination with bounded entry grace");
+            IslandState.show("collapsed");
             check(!IslandState.show("notification"), "notification is not a base IPC mode");
             IslandState.mouseChanged(false);
             check(IslandState.notify("  Test\tApp\u202e ", "", ""),

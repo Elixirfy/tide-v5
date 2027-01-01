@@ -142,6 +142,38 @@ báo active chỉ vì IPC trả exit 0.
 Xem [VERIFICATION.md](VERIFICATION.md) về kết quả và giới hạn cloud;
 coder đọc [AGENTS.md](AGENTS.md) và hướng dẫn module tương ứng.
 
+### Điều hướng và phím tắt mở trang Island
+
+Từ overview, các nút **Search / Wallpaper / Theme / Timer / Controls** mở
+thành phần nội bộ ngay trong Island. Search mở trình tìm ứng dụng hoặc
+máy tính (`=...`), Tab chọn nhóm công cụ, Space/Enter mở mục được chọn.
+Wallpaper và Theme trở về trang đã mở chúng (overview hoặc launcher);
+mở trực tiếp từ phím tắt ngoài desktop thì Escape thu nhỏ Island.
+Những nút có ↗ (Wallhaven, Clipboard, Noctalia history/settings) là
+handoff rõ ràng tới Noctalia: Island thu nhỏ trước khi panel native mở.
+Trong mode thông báo độc lập, history vẫn ở Control Center của Island.
+
+Trong KineticWE Settings → Keybinds → Custom Commands, thêm lệnh theo
+đường dẫn **tuyệt đối** của checkout đang chạy qua controller. Ví dụ
+`/home/<user>/Projects/tide-v5/scripts/tide-island open-page search`:
+
+| Phím | Đối số `open-page` | Trang nội bộ |
+| --- | --- | --- |
+| Super+Alt+Space | search | Tìm ứng dụng, tính toán |
+| Super+Alt+W | wallpaper | Chọn hình nền |
+| Super+Alt+T | theme | Chọn theme |
+| Super+Alt+C | control | Control Center |
+
+Giữ nguyên Super+Space của Noctalia; kiểm tra xung đột trước khi gán.
+Phím tắt chỉ mở trang của Island đang hoạt động, không tự start,
+không mở panel Noctalia nếu thất bại và không áp dụng theme/hình nền.
+Nhấn lại vẫn ở trang đó; Esc đóng/quay lại. Không trỏ vào cấu hình
+Island legacy. Gỡ các Custom Commands vừa thêm để hoàn tác phím tắt.
+Tùy chọn KDE service entry ẩn khỏi app launcher (không autostart):
+[`scripts/tide-shortcuts` và hướng dẫn](scripts/SHORTCUTS.md) chỉ render
+template, có preflight xung đột + readback/rollback. Hai cách không dùng
+đồng thời cho cùng phím. Chưa cài global keybinds vào desktop thật.
+
 ### Chế độ thông báo độc lập (opt-in, D-Bus cô lập đã kiểm thử; Wayland chưa nghiệm thu)
 
 Chế độ mặc định vẫn chỉ đọc Noctalia như mô tả phía trên. Chế độ độc lập có receiver FDO riêng dùng Python/Gio, preview và lịch sử tối đa 30 mục trong RAM tại Control Center, action/close theo đúng sender, DND riêng của Island và gate màn hình khóa. Khi lịch sử đang mở, mục mới, thay đổi hoặc hết hạn tự làm mới danh sách kể cả khi preview tắt; đóng lịch sử thì dừng truy vấn. Đổi DND chặn hiển thị ngay và chỉ mở lại sau khi receiver xác nhận trạng thái mới. Không lưu lịch sử ra đĩa, không giải mã dữ liệu ảnh hay tự mở đường dẫn, không chuyển lịch sử cũ Noctalia; hiện chưa hỗ trợ âm thanh, inline reply hoặc activation token. Các bộ lọc/monitor route native tùy chỉnh không được tự diễn giải; mode từ chối nếu chưa hỗ trợ. Chỉ chế độ riêng thay thế việc nhận thông báo FDO từ app bên ngoài, không thay toàn bộ Noctalia: thông báo nội bộ native vẫn có thể đi qua toast (kể cả bypass DND).

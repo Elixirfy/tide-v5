@@ -262,7 +262,7 @@ ShellRoot {
     property int phase: 0
     function runPhase(): void {
         switch(phase++) {
-        case 0: IslandState.show("theme"); break
+        case 0: IslandState.show("launcher"); IslandState.show("theme"); break
         case 1:
             check("Native theme page open",IslandState.mode==="theme"); assertFocus(); assertPreview("wallpaper:m3-monochrome");
             assertNoApply(0,"wallpaper:m3-monochrome"); checkThemeFade(); key(Qt.Key_Up); break

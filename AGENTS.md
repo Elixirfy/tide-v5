@@ -31,7 +31,10 @@ every document:
   cancels. Noctalia is the real source of truth, including external
   wallpaper/theme changes. Retain selected workspace/app stable IDs across
   catalog changes; a removed target is not another target. Escape works during
-  morph as well as after reveal. Follow system locale and live palette.
+  morph as well as after reveal. Labeled overview/launcher controls open
+  internal pages; explicit ↗ native handoffs alone shrink to Noctalia.
+  The guarded open-page command targets only the active owned instance.
+  Follow system locale, font and live palette.
 - Managed bar transfer uses `scripts/tide-island`: never hide the native
   bar before verified owned readiness, never stop a working Island before
   native restoration is confirmed, never auto-restart core services.

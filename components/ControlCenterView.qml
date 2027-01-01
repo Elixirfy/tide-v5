@@ -16,6 +16,7 @@ Item {
     property var battery: null
     property var control: null
     property var ownedNotifications: null
+    property bool independentNotifications: ownedNotifications !== null
     signal pinRequested
     signal backRequested
     signal launcherRequested
@@ -25,8 +26,8 @@ Item {
     readonly property bool wifiAvailable: network ? network.wifiAvailable : Networking.wifiHardwareEnabled
     readonly property bool wifiEnabled: network ? network.wifiEnabled : Networking.wifiEnabled
     readonly property bool wifiToggleAvailable: wifiAvailable && (network ? network.wifiHardwareEnabled : Networking.wifiHardwareEnabled)
-    readonly property bool dndAvailable: ownedNotifications ? ownedNotifications.available : (control?.dndAvailable ?? false)
-    readonly property bool dndEnabled: ownedNotifications ? ownedNotifications.dnd : (control?.dndEnabled ?? false)
+    readonly property bool dndAvailable: independentNotifications ? (ownedNotifications?.available ?? false) : (control?.dndAvailable ?? false)
+    readonly property bool dndEnabled: independentNotifications ? (ownedNotifications?.dnd ?? false) : (control?.dndEnabled ?? false)
     readonly property bool nightAvailable: control?.nightLightAvailable ?? false
 
     function refresh(): void {
@@ -135,11 +136,11 @@ Item {
                 }
                 HardwareTile {
                     Layout.fillWidth: true; Layout.minimumWidth: 0
-                    glyph: "minusCircle"; title: panel.ownedNotifications ? I18n.tr("Island Do Not Disturb") : I18n.tr("Do Not Disturb")
+                    glyph: "minusCircle"; title: panel.independentNotifications ? I18n.tr("Island Do Not Disturb") : I18n.tr("Do Not Disturb")
                     detail: panel.dndAvailable ? (panel.dndEnabled ? I18n.tr("On") : I18n.tr("Off")) : I18n.tr("Unavailable")
                     primaryAvailable: panel.dndAvailable; selected: panel.dndEnabled
                     onClicked: {
-                        if (panel.ownedNotifications) panel.ownedNotifications.setDnd(!panel.dndEnabled);
+                        if (panel.independentNotifications) panel.ownedNotifications?.setDnd(!panel.dndEnabled);
                         else panel.control.toggleDnd();
                     }
                 }
@@ -197,7 +198,7 @@ Item {
                             text: I18n.tr("Island notification previews")
                             color: Theme.text
                             font.family: Theme.bodyFont
-                            font.pixelSize: 12
+                            font.pixelSize: Theme.labelSize
                             font.weight: Font.DemiBold
                             elide: Text.ElideRight
                         }
@@ -209,7 +210,7 @@ Item {
                                   + (NotificationPreference.storageError ? I18n.tr("Preference not saved") : I18n.tr("Island only"))
                             color: NotificationPreference.storageError ? Theme.negative : Theme.muted
                             font.family: Theme.bodyFont
-                            font.pixelSize: 10
+                            font.pixelSize: Theme.smallSize
                             elide: Text.ElideRight
                         }
                     }
@@ -252,20 +253,21 @@ Item {
             Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.stroke }
             RowLayout {
                 Layout.fillWidth: true; spacing: 6
-                Text { Layout.fillWidth: true; text: I18n.tr("Notifications"); color: Theme.muted; font.family: Theme.bodyFont; font.pixelSize: 11 }
+                Text { Layout.fillWidth: true; text: I18n.tr("Notifications"); color: Theme.text; font.family: Theme.bodyFont; font.pixelSize: Theme.labelSize; font.weight: Font.DemiBold }
                 Text {
-                    text: I18n.tr("Open center  ›"); color: noticeHover.hovered ? Theme.accent : Theme.text
-                    font.family: Theme.bodyFont; font.pixelSize: 11
+                    text: I18n.tr(panel.independentNotifications ? "Open history" : "Noctalia history ↗"); color: noticeHover.hovered ? Theme.accent : Theme.text
+                    font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize
                     HoverHandler { id: noticeHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: panel.openPanel("notifications") }
                     Accessible.role: Accessible.Button
                     Accessible.name: I18n.tr("Open Notification Center")
+                    Accessible.description: panel.independentNotifications ? "" : I18n.tr("Opens Noctalia")
                     Accessible.onPressAction: panel.openPanel("notifications")
                 }
             }
             Rectangle {
                 Layout.fillWidth: true; Layout.preferredHeight: panel.media.available ? 94 : 118; radius: 12; color: Theme.subtleCard
-                visible: !panel.ownedNotifications
+                visible: !panel.independentNotifications
                 Column {
                     anchors.centerIn: parent; spacing: 7
                     Rectangle {
@@ -275,32 +277,33 @@ Item {
                     }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: I18n.tr("Notification Center"); color: Theme.text
-                        font.family: Theme.bodyFont; font.pixelSize: 12; font.weight: Font.DemiBold
+                        text: I18n.tr("Noctalia notifications"); color: Theme.text
+                        font.family: Theme.bodyFont; font.pixelSize: Theme.labelSize; font.weight: Font.DemiBold
                     }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: I18n.tr("Open history in Noctalia"); color: Theme.muted
-                        font.family: Theme.bodyFont; font.pixelSize: 10
+                        text: I18n.tr("Open history in Noctalia ↗"); color: Theme.muted
+                        font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize
                     }
                 }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: panel.openPanel("notifications") }
                 Accessible.role: Accessible.Button
                 Accessible.name: I18n.tr("Noctalia notification history")
+                Accessible.description: I18n.tr("Opens Noctalia")
                 Accessible.onPressAction: panel.openPanel("notifications")
             }
             ColumnLayout {
                 id: historySection
                 Layout.fillWidth: true
-                visible: panel.ownedNotifications !== null
+                visible: panel.independentNotifications
                 spacing: 6
                 RowLayout {
                     Layout.fillWidth: true
                     Text {
                         Layout.fillWidth: true
                         text: panel.ownedNotifications?.safeToShow ? I18n.tr("Island history") : I18n.tr("Unavailable")
-                        font.family: Theme.bodyFont; font.pixelSize: 12; color: Theme.muted
+                        font.family: Theme.bodyFont; font.pixelSize: Theme.labelSize; color: Theme.muted
                     }
                     ActionButton {
                         glyph: "bell"; buttonSize: 27; hint: I18n.tr("Open notification history")
@@ -332,7 +335,7 @@ Item {
                                     Layout.fillWidth: true; Layout.minimumWidth: 0
                                     text: modelData.title || modelData.app
                                     textFormat: Text.PlainText; elide: Text.ElideRight
-                                    color: Theme.text; font.family: Theme.bodyFont; font.pixelSize: 12; font.weight: Font.DemiBold
+                                    color: Theme.text; font.family: Theme.bodyFont; font.pixelSize: Theme.labelSize; font.weight: Font.DemiBold
                                 }
                                 ActionButton {
                                     glyph: "close"; buttonSize: 25
@@ -346,7 +349,7 @@ Item {
                                 visible: text.length > 0
                                 text: modelData.body
                                 textFormat: Text.PlainText; wrapMode: Text.WrapAnywhere; maximumLineCount: 3; elide: Text.ElideRight
-                                color: Theme.muted; font.family: Theme.bodyFont; font.pixelSize: 11
+                                color: Theme.muted; font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize
                             }
                             Repeater {
                                 model: historyRow.modelData.active ? historyRow.modelData.actions : []
@@ -358,7 +361,7 @@ Item {
                                     contentItem: Text {
                                         text: parent.text; textFormat: Text.PlainText; elide: Text.ElideRight
                                         horizontalAlignment: Text.AlignHCenter; color: Theme.text
-                                        font.family: Theme.bodyFont; font.pixelSize: 11
+                                        font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize
                                     }
                                     onClicked: panel.ownedNotifications.invoke(historyRow.modelData.id, historyRow.modelData.revision, modelData.key)
                                 }

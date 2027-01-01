@@ -137,15 +137,20 @@ FocusScope {
                 text: wallpaper.busy ? I18n.tr("Loading...") : wallpaper.selection >= 0
                     ? I18n.number(wallpaper.selection + 1) + " / " + I18n.number(wallpaper.entries.length)
                     : I18n.format(wallpaper.entries.length === 1 ? "%1 local image" : "%1 local images", [I18n.number(wallpaper.entries.length)])
-                color: Theme.muted; font.family: Theme.bodyFont; font.pixelSize: 11
+                color: Theme.muted; font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize
             }
             Item {
-                Layout.preferredWidth: 27; Layout.preferredHeight: 25
-                Glyph { name: "wallhaven"; size: 18; anchors.centerIn: parent; color: wallHover.hovered ? Theme.accent : Theme.muted }
+                Layout.preferredWidth: wallhavenContent.implicitWidth + 10; Layout.preferredHeight: 25
+                RowLayout {
+                    id: wallhavenContent; anchors.centerIn: parent; spacing: 4
+                    Glyph { name: "wallhaven"; size: 16; color: wallHover.hovered ? Theme.accent : Theme.muted }
+                    Text { text: "Wallhaven ↗"; color: wallHover.hovered ? Theme.accent : Theme.text; font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize }
+                }
                 HoverHandler { id: wallHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: wallpaper.openPanel("wallhaven") }
                 Accessible.role: Accessible.Button
                 Accessible.name: "Wallhaven"
+                Accessible.description: I18n.tr("Opens Noctalia")
                 Accessible.onPressAction: wallpaper.openPanel("wallhaven")
             }
         }
@@ -298,14 +303,14 @@ FocusScope {
                 Layout.fillWidth: true; Layout.minimumWidth: 0
                 text: (wallpaper.compact ? "← →" : I18n.tr("Scroll or use arrows"))
                     + " · " + I18n.tr("Esc Back")
-                color: Theme.muted; font.family: Theme.bodyFont; font.pixelSize: 10
+                color: Theme.muted; font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize
                 elide: Text.ElideRight
             }
             Text {
                 visible: !!wallpaper.preview
                 text: wallpaper.previewApplied ? I18n.tr("Applied") : I18n.tr("Preview")
                 color: wallpaper.previewApplied ? Theme.accent : Theme.muted
-                font.family: Theme.bodyFont; font.pixelSize: 10
+                font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize
             }
             Item {
                 Layout.preferredWidth: applyContent.implicitWidth + 12
@@ -320,7 +325,7 @@ FocusScope {
                 RowLayout {
                     id: applyContent; anchors.centerIn: parent; spacing: 4
                     Glyph { name: "right"; size: 12; color: Theme.accent }
-                    Text { text: I18n.tr("Enter Apply"); color: Theme.text; font.family: Theme.bodyFont; font.pixelSize: 11 }
+                    Text { text: I18n.tr("Enter Apply"); color: Theme.text; font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize }
                 }
                 HoverHandler { id: applyHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: wallpaper.apply() }
@@ -335,15 +340,16 @@ FocusScope {
                     id: fallbackContent; anchors.centerIn: parent; spacing: 4
                     Glyph { name: "photo"; size: 13; color: fallbackHover.hovered ? Theme.accent : Theme.muted }
                     Text {
-                        text: "Noctalia"; visible: !wallpaper.compact
+                        text: "Noctalia ↗"
                         color: fallbackHover.hovered ? Theme.accent : Theme.muted
-                        font.family: Theme.bodyFont; font.pixelSize: 10
+                        font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize
                     }
                 }
                 HoverHandler { id: fallbackHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: wallpaper.openPanel("wallpaper") }
                 Accessible.role: Accessible.Button
                 Accessible.name: I18n.tr("Open Noctalia wallpaper picker")
+                Accessible.description: I18n.tr("Opens Noctalia")
                 Accessible.onPressAction: wallpaper.openPanel("wallpaper")
             }
         }

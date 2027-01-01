@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+"""Render the optional KDE global shortcut entry; never install it."""
+import os
+from pathlib import Path
+import re
+import sys
+
+scripts = Path(__file__).resolve().parent
+controller = scripts / "tide-island"
+if (not re.fullmatch(r"/[A-Za-z0-9/._-]+", str(controller))
+        or not controller.is_file() or controller.is_symlink()
+        or not os.access(controller, os.X_OK) or len(sys.argv) != 1):
+    sys.exit("Render from the actual executable Tide checkout (plain absolute path); no arguments.")
+sys.stdout.write((scripts / "tide-shortcuts.desktop.in").read_text(encoding="utf-8").replace("@CONTROLLER@", str(controller)))

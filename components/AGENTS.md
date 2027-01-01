@@ -8,6 +8,11 @@ immediately on exit. Preserve picker motion and stable input masks. Keyboard tar
 never activate a shifted model index after asynchronous removal/reorder.
 Control Center's Island preview switch binds NotificationPreference only; native DND stays separate.
 Keep the row keyboard/focus accessible, localized and within the existing fixed panel geometry.
+Overview exposes labeled internal Search/Wallpaper/Theme/Timer/Controls (responsive stacked
+labels at compact widths), mini workspace when needed. Launcher tools opt in to keyboard
+focus; native links bear ↗ and never masquerade as internal navigation. In independent
+notification mode history and DND stay internal even while the client initializes.
+Honor Theme small/label/body text sizes; preserve carousel fog and motion.
 
 Independent notification mode is explicit and process-scoped: keep normal mode's
 Noctalia preview untouched, lazy-create own QML client only when the guarded

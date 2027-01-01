@@ -32,7 +32,11 @@ service APIs needed for the task, not unrelated settings or credentials.
 - NoctaliaBridge allowlist issues fixed argv, coalesces latest panel intent
   and rejects unknown. Wallhaven uses `panel-toggle noctalia/wallhaven:browser`
   with user's existing Floating/auto settings. Notifications/history go to
-  the existing control-center notifications tab. Other fallback intents:
+  the existing control-center notifications tab in default mode (own history
+  stays inside Island when independent mode is explicitly active). Internal
+  navigation uses state/showMode, not the bridge. Native fallback buttons
+  are explicitly marked ↗ and collapse only for their deliberate handoff.
+  Other fallback intents:
   wallpaper/launcher/calculator/clipboard/settings/session/network/audio/
   power/bluetooth/theme. Confirm installed `noctalia-kwe msg --help` before
   changing syntax; queued request or exit 0 alone is not proof of success.

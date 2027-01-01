@@ -261,7 +261,7 @@ FocusScope {
             Text {
                 visible: !themePage.compact && themePage.previewIndex >= 0
                 text: I18n.number(themePage.previewIndex + 1) + " / " + I18n.number(themePage.schemes.length)
-                color: Theme.muted; font.family: Theme.bodyFont; font.pixelSize: 10
+                color: Theme.muted; font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize
             }
             Item {
                 id: modeControl
@@ -282,7 +282,7 @@ FocusScope {
                     Text {
                         text: themePage.modeLabel(themePage.modeFocus ? themePage.modePreview : themePage.selectedMode)
                         color: themePage.modeFocus ? Theme.accent : Theme.muted
-                        font.family: Theme.bodyFont; font.pixelSize: 11
+                        font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize
                     }
                     Glyph { name: "chevronDown"; size: 10; color: Theme.muted }
                 }
@@ -469,7 +469,7 @@ FocusScope {
                         + I18n.tr("Enter Apply") + " · " + I18n.tr("Esc Back")
                         + (themePage.compact ? "" : " · " + I18n.tr("Tab Mode"))
                 color: Theme.muted; font.family: Theme.bodyFont
-                font.pixelSize: 10; elide: Text.ElideRight
+                font.pixelSize: Theme.smallSize; elide: Text.ElideRight
             }
             Item {
                 Layout.preferredWidth: settingsContent.implicitWidth
@@ -478,15 +478,16 @@ FocusScope {
                     id: settingsContent; anchors.centerIn: parent; spacing: 4
                     Glyph { name: "adjust"; size: 14; color: settingsHover.hovered ? Theme.accent : Theme.muted }
                     Text {
-                        text: I18n.tr("System settings"); visible: !themePage.compact
+                        text: themePage.compact ? "Noctalia ↗" : I18n.tr("System settings ↗")
                         color: settingsHover.hovered ? Theme.accent : Theme.muted
-                        font.family: Theme.bodyFont; font.pixelSize: 10
+                        font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize
                     }
                 }
                 HoverHandler { id: settingsHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: themePage.openPanel("settings") }
                 Accessible.role: Accessible.Button
                 Accessible.name: I18n.tr("Noctalia palette and settings")
+                Accessible.description: I18n.tr("Opens Noctalia")
                 Accessible.onPressAction: themePage.openPanel("settings")
             }
         }

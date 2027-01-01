@@ -21,3 +21,12 @@ update failure. Explicit wrapper invocation authorizes start; controller
 update alone must remain update-only.
 
 Independent notification mode is explicit only (`start --independent-notifications`): the native daemon must already be disabled by user action and FDO name vacant. Default start scrubs the mode environment. Never mutate native notification config, auto-enable it, forcibly replace bus owners or launch a competing daemon to recover. Require exact receiver child identity + D-Bus owner PID, check config and identity at startup and health, and stop only exact Island process; the receiver is parent-death-bound. Native bar restoration remains automatic; native notification handback is explicit.
+
+`tide-island open-page PAGE` opens only the allowlisted internal QML page
+of the exact active managed checkout, under the control lock. Validate
+the live journal, child/guard/sentinel identity, session, ready status
+and unlocked native state. Never start, stop, update or fall back to a
+Noctalia panel; repeated requests are idempotent and the CLI is stable.
+Optional `tide-shortcuts` is a render-only, hidden KDE desktop service entry.
+Follow SHORTCUTS.md preflight, exact-path commands, native readback and
+byte-checked removal. Never install/overwrite global assignments implicitly.

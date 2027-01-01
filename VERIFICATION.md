@@ -617,3 +617,93 @@ Wayland activation and handback remain unverified.
   Qt 6.12.0 build vs 6.12.1 runtime warning. Logs retained; no claim of native
   compositor proof, direct PanelWindow exit255 without compositor.
 - Integrated legacy guard 39/39 plus chaos 26/26; isolated launcher 10/10 and updater 9/9.
+
+## Internal navigation, legible typography and guarded shortcuts
+
+Base published `5f61a90204aefd298f1048d45a3cb013c303cd55c4af30c5338daa1c082e2344`.
+Overview vẫn 612×134 logical px; clock/date, workspace, media và một
+hàng nút **Search / Wallpaper / Theme / Timer / Controls** nội bộ.
+Ở compact, nhãn xếp dưới icon, workspace có mini target. Không tăng
+compact reserve (52), không thêm window, giữ fog/morph/picker authority.
+Text nhỏ có ý nghĩa dùng 12px, label13, body14; artist/description,
+battery, slider, CC history header và picker hints đọc rõ hơn. Font
+vẫn lấy platform font Qt (không bundle SF Pro hoặc hardcode máy user).
+Theme/Wallpaper Back/Esc trở đúng về launcher/overview; mở shortcut
+từ desktop thì Esc thu nhỏ, overview-return ngoài pointer dùng bounded
+entry grace; Esc trong morph vẫn hủy. Launcher Tab/Space/Enter mở
+công cụ, không lấy focus từ hover-only overview. Native links đánh dấu
+↗: Wallhaven, clipboard, native launcher, settings/power fallback,
+device secondary links và native history. Internal route không phát
+native handoff; device icon toggle vẫn khác secondary settings.
+Independent notification mode history/DND vẫn nội bộ kể cả đang load.
+
+Controller `open-page search|wallpaper|theme|control|overview` gọi đúng
+owned PID, typed showMode, idempotent, control lock + identity/session/
+unlocked/ready checks; không start, restart, update hay native fallback.
+Optional render-only hidden KDE desktop entry `scripts/tide-shortcuts`,
+3/3 test. Super+Alt+Space/W/T/C đã kiểm tra live availability read-only,
+không cài keybind. Test KGlobalAccelD 6.8.4/Qt6.12.1 thực trong private
+Fedora bwrap: visible entry 11/11 + NoDisplay=true 8/8 registration,
+four exact synthetic Exec dispatches, cache rebuild idempotent,
+unchanged daemon owner, removal. Standalone harness initial auto-quit
+exit0 corrected, no host registration/global physical keypress.
+Xem scripts/SHORTCUTS.md cho preflight, readback và rollback.
+
+| Functional correctness | Kết quả |
+|---|---:|
+| Merged guarded open-page CLI | 6/6 |
+| Controller existing regression selection (independent agent) | 6/6 |
+| Render-only shortcut desktop generator | 3/3 |
+| Independent notification handoff + core/protocol | 8/8 + 10/10 + 10/10 |
+| Independent owned receiver open-page | 6 dispatches, same receiver |
+| State sau sửa fixture origin | 91/91 |
+| Final EN native QtTest direct navigation/markers/keyboard/layout | 73/73 |
+| Final VI compact 420px, Qt scale1.5, battery100, labels unclipped | 73/73 |
+| Ordinary broad EN/VI, direct Wallpaper + native Wallhaven separated | 147/147 mỗi locale |
+| Picker keyboard/scroll/readback EN/VI | 143/143 mỗi locale |
+| Backend UI device toggle vs secondary native settings EN/VI | 13/13 mỗi locale |
+| Launcher stable catalog | PASS |
+| Synthetic visual preview EN + VI compact | 25/25 mỗi locale |
+| Exact final root notification/privacy/geometry | 46/46, 111 mẫu, reserve52 |
+| Exact final independent root | 16/16 |
+
+State fixture cũ từng mở Theme từ power rồi kỳ vọng Back về overview;
+fixture cập nhật để thực sự vào từ overview, thêm direct desktop
+Theme/Wallpaper Escape và bounded overview-return; rerun 91/91.
+Không thay sản phẩm để bỏ qua assertion. UI focused ban đầu 62/63 do
+battery 11px; tăng 12px + gauge rộng hơn, retest no elision cả 100%.
+Native device link ↗ được click thật QtTest, đúng native intent và không
+toggle Wi-Fi. Tất cả data media/notification/device trong UI fixture
+là synthetic, không capture nội dung riêng user.
+
+### Full root adapter differential
+
+Cloud Qt build6.12.0 / runtime6.12.1 cảnh báo ABI mismatch vẫn tồn tại.
+Unchanged base cùng runtime pass 120/120 ba lượt; candidate full software
+adapter exit139 nhiều lượt (sau power hoặc theme đã render), không QML
+assertion/error mới. Giữ toàn bộ log. Không gán nguyên nhân chắc chắn cho
+ABI chỉ từ cảnh báo. Ablation chỉ trong bản copy thử: revert theme/wallpaper
+visual group vẫn crash; revert button/launcher/power group một lượt pass.
+Revert riêng launcher, power, disable new focus, hoặc giản hóa ActionButton
+layout đều 1 pass + 1 crash ở các phase khác nhau. Không tìm được một
+source defect/fix reproducible từ các phép thử này; không bỏ accessibility
+hoặc skip tests để che crash.
+
+Exact frozen production được chuyển qua archive SHA256
+`25d976a4567f4c5829acff84db67435aa00dc018227392b563ec85b104bfccc4`,
+staged tree `497d5377bd657112420e635d9e8bfff95c2decf3dbd9cfde0609c825e84ed80f`.
+Trên Fedora matching installed Quickshell/Qt, independent private bwrap
+offscreen (isolated HOME/XDG, no host session bus/display, synthetic
+fixtures) baseline và candidate **120/120** full root, candidate pass
+ba lượt liên tiếp; reserve 52 và surface ổn định. Không cảnh báo ABI.
+Đây là matching-runtime offscreen proof, không nghiệm thu input/output
+Wayland compositor thật. Không thay đổi live desktop, config Noctalia,
+global bindings hoặc activate candidate. Không performance benchmark.
+
+Production manifest 60 file (29 mới/thay đổi), SHA256 danh sách
+`8f041dac26d0af892b3a4bf9e335bf517469a907d030200504b8cc50a915bea4`.
+
+Additional matching Fedora SF Pro Display test (installed font, synthetic
+long Vietnamese song title/artist): **77/77** wide1280 + **77/77**
+compact420 at 1.5× scale. Overview captions all untruncated, long media
+title/artist elide inside bounds. Private test directories cleaned.

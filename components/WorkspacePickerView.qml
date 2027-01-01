@@ -55,7 +55,7 @@ Item {
                 Layout.fillWidth: true; text: I18n.tr("Workspaces"); color: Theme.text
                 font.family: Theme.displayFont; font.pixelSize: 17; font.weight: Font.DemiBold
             }
-            Text { text: I18n.format(workspace.desktops.length === 1 ? "%1 desktop" : "%1 desktops", [I18n.number(workspace.desktops.length)]); color: Theme.muted; font.family: Theme.bodyFont; font.pixelSize: 11 }
+            Text { text: I18n.format(workspace.desktops.length === 1 ? "%1 desktop" : "%1 desktops", [I18n.number(workspace.desktops.length)]); color: Theme.muted; font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize }
         }
         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.stroke }
         ListView {
@@ -80,9 +80,9 @@ Item {
                     }
                     Text {
                         Layout.fillWidth: true; text: row.modelData.name || I18n.format("Desktop %1", [I18n.number(row.index + 1)])
-                        color: Theme.text; font.family: Theme.bodyFont; font.pixelSize: 13; elide: Text.ElideRight
+                        color: Theme.text; font.family: Theme.bodyFont; font.pixelSize: Theme.bodySize; elide: Text.ElideRight
                     }
-                    Text { text: row.current ? I18n.tr("Active") : I18n.tr("Choose ›"); color: row.current ? Theme.accent : Theme.muted; font.family: Theme.bodyFont; font.pixelSize: 11 }
+                    Text { text: row.current ? I18n.tr("Active") : I18n.tr("Choose ›"); color: row.current ? Theme.accent : Theme.muted; font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize }
                 }
                 HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor; onHoveredChanged: { if (hovered) picker.focusedUuid = row.modelData.uuid; } }
                 TapHandler { onTapped: picker.select(row.modelData.uuid) }

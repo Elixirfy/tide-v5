@@ -60,7 +60,7 @@ Rectangle {
             horizontalAlignment: Text.AlignRight
             color: Theme.muted
             font.family: Theme.bodyFont
-            font.pixelSize: 11
+            font.pixelSize: Theme.smallSize
         }
     }
 }

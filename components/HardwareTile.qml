@@ -53,17 +53,18 @@ Item {
                     Text {
                         Layout.fillWidth: true
                         text: tile.title; color: tile.canOpen ? Theme.text : Theme.muted
-                        font.family: Theme.bodyFont; font.pixelSize: 12; font.weight: Font.DemiBold
+                        font.family: Theme.bodyFont; font.pixelSize: Theme.labelSize; font.weight: Font.DemiBold
                         elide: Text.ElideRight
                     }
                     Text {
                         Layout.fillWidth: true
                         text: tile.detail; color: Theme.muted
-                        font.family: Theme.bodyFont; font.pixelSize: 10; elide: Text.ElideRight
+                        font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize; elide: Text.ElideRight
                     }
                 }
-                Glyph {
-                    name: "right"; size: 11; color: Theme.muted
+                Text {
+                    text: "↗"; color: Theme.muted
+                    font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize
                     visible: tile.secondaryAvailable
                 }
             }
@@ -75,6 +76,7 @@ Item {
             }
             Accessible.role: Accessible.Button
             Accessible.name: tile.secondaryAvailable ? tile.secondaryHint : tile.title + (tile.detail ? ", " + tile.detail : "")
+            Accessible.description: tile.secondaryAvailable ? I18n.tr("Opens Noctalia") : ""
             Accessible.onPressAction: { if (tile.enabled && tile.secondaryAvailable) tile.secondaryRequested(); else if (tile.canToggle) tile.clicked(); }
         }
     }

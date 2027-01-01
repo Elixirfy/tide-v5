@@ -43,14 +43,14 @@ ClippingRectangle {
             Layout.fillWidth: true
             spacing: 6
             Glyph { name: "music"; size: 13; color: Theme.mediaMuted }
-            Text { Layout.fillWidth: true; text: I18n.tr("Now playing"); color: Theme.mediaMuted; font.pixelSize: 10; font.family: Theme.bodyFont }
+            Text { Layout.fillWidth: true; text: I18n.tr("Now playing"); color: Theme.mediaMuted; font.pixelSize: Theme.smallSize; font.family: Theme.bodyFont }
         }
         RowLayout {
             Layout.fillWidth: true; spacing: 8
             ColumnLayout {
                 Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 2
-                Text { Layout.fillWidth: true; text: card.media.title; elide: Text.ElideRight; color: Theme.mediaText; font.pixelSize: 17; font.weight: Font.DemiBold; font.family: Theme.displayFont }
-                Text { Layout.fillWidth: true; text: card.media.artist; elide: Text.ElideRight; color: Theme.mediaMuted; font.pixelSize: 11; font.family: Theme.bodyFont }
+                Text { Layout.fillWidth: true; text: card.media.title; elide: Text.ElideRight; color: Theme.mediaText; font.pixelSize: 18; font.weight: Font.DemiBold; font.family: Theme.displayFont }
+                Text { Layout.fillWidth: true; text: card.media.artist; elide: Text.ElideRight; color: Theme.mediaMuted; font.pixelSize: Theme.labelSize; font.family: Theme.bodyFont }
             }
             ActionButton {
                 glyph: card.media.playing ? "pause" : "play"; hint: I18n.tr("Play or pause")

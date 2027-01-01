@@ -235,128 +235,130 @@ ShellRoot {
         case 7:
             assertTrue("Picker keyboard switched to next desktop",workspace.current === "demo2" && IslandState.mode === "collapsed");
             assertTrue("QtTest expand click",events.mouseClick(stage,640,24,Qt.LeftButton,Qt.NoModifier,20)); break
-        case 8: click("Wallhaven"); break
+        case 8: lastPanel=""; click("Hình nền"); break
         case 9:
-            assertTrue("Wallhaven handoff emitted",lastPanel === "wallhaven"); click("Tạm dừng Preview track"); break
+            assertTrue("Overview wallpaper opens Tide picker, not a native handoff",IslandState.mode==="wallpaper"&&lastPanel===""); click("Quay lại"); break
         case 10:
-            assertTrue("Media card paused",!media.playing); click("Phát Preview track"); break
+            assertTrue("Direct wallpaper Back restores overview",IslandState.mode==="expanded"&&lastPanel===""); click("Tạm dừng Preview track"); break
         case 11:
-            assertTrue("Media card resumed",media.playing); click("Tạm dừng Preview track",0.5,Qt.RightButton); break
+            assertTrue("Media card paused",!media.playing); click("Phát Preview track"); break
         case 12:
-            assertTrue("Media next track",media.title === "Next preview track"); click("Mở ứng dụng hoặc máy tính"); break
+            assertTrue("Media card resumed",media.playing); click("Tạm dừng Preview track",0.5,Qt.RightButton); break
         case 13:
+            assertTrue("Media next track",media.title === "Next preview track"); click("Mở ứng dụng hoặc máy tính"); break
+        case 14:
             assertTrue("Launcher opened",IslandState.mode === "launcher"); typeText("=2+3*4"); break
-        case 14: {
+        case 15: {
             const result = visibleNamed(stage,"Kết quả phép tính")
             assertTrue("Calculator typed query returns 14",result && result.text === "14")
             assertTrue("Launcher Escape delivered",key(Qt.Key_Escape)); break
         }
-        case 15:
+        case 16:
             assertTrue("Launcher Escape collapsed or returned",IslandState.mode === "collapsed" || IslandState.mode === "expanded")
             if (IslandState.mode === "collapsed") assertTrue("QtTest expand click",events.mouseClick(stage,640,24,Qt.LeftButton,Qt.NoModifier,20)); break
-        case 16:
-            assertTrue("Island expanded again",IslandState.mode === "expanded"); click("Mở ứng dụng hoặc máy tính"); break
         case 17:
-            typeText("Tide Preview Test"); break
+            assertTrue("Island expanded again",IslandState.mode === "expanded"); click("Mở ứng dụng hoặc máy tính"); break
         case 18:
+            typeText("Tide Preview Test"); break
+        case 19:
             assertTrue("Launcher search filters to isolated test entry",!!visibleNamed(stage,"Tide Preview Test") && !visibleNamed(stage,"Kitty"));
             click("Tide Preview Test"); break
-        case 19:
+        case 20:
             assertTrue("Safe fixture launch collapsed or returned",IslandState.mode === "collapsed" || IslandState.mode === "expanded");
             if (IslandState.mode === "collapsed") assertTrue("QtTest expand click",events.mouseClick(stage,640,24,Qt.LeftButton,Qt.NoModifier,20)); break
-        case 20:
-            click("Mở lịch"); break
         case 21:
+            click("Mở lịch"); break
+        case 22:
             assertTrue("Calendar page selected",IslandState.mode === "calendar"); click("Tháng sau"); break
-        case 22: {
+        case 23: {
             const month = visibleNamed(stage,"Về tổng quan"); assertTrue("Calendar month navigation",month && month.text.includes("2027") && month.text.toLowerCase().includes(Qt.locale().monthName(1, Locale.LongFormat).toLowerCase())); click("Về tổng quan"); break
         }
-        case 23:
-            assertTrue("Calendar returns overview", IslandState.mode === "expanded"); click("Hẹn giờ"); break
         case 24:
-            assertTrue("Timer page selected",IslandState.mode === "timer"); click("1 phút"); break
+            assertTrue("Calendar returns overview", IslandState.mode === "expanded"); click("Hẹn giờ"); break
         case 25:
-            assertTrue("Timer preset selected", countdown.durationSeconds === 60); click("Bắt đầu"); break
+            assertTrue("Timer page selected",IslandState.mode === "timer"); click("1 phút"); break
         case 26:
-            assertTrue("Timer is running",countdown.running); click("Tạm dừng"); break
+            assertTrue("Timer preset selected", countdown.durationSeconds === 60); click("Bắt đầu"); break
         case 27:
-            assertTrue("Timer paused",!countdown.running); click("Đặt lại"); break
+            assertTrue("Timer is running",countdown.running); click("Tạm dừng"); break
         case 28:
+            assertTrue("Timer paused",!countdown.running); click("Đặt lại"); break
+        case 29:
             assertTrue("Timer reset",countdown.formatted === "01:00");
             if (visibleNamed(stage,"Tổng quan")) click("Tổng quan"); else if (visibleNamed(stage,"Quay lại")) click("Quay lại");
             else { assertTrue("Timer Escape delivered", key(Qt.Key_Escape)); }
             break
-        case 29:
-            if (IslandState.mode === "collapsed") assertTrue("QtTest expand click",events.mouseClick(stage,640,24,Qt.LeftButton,Qt.NoModifier,20)); break
         case 30:
-            assertTrue("Timer returned or reopened overview",IslandState.mode === "expanded"); click("Mở bảng điều khiển"); break
+            if (IslandState.mode === "collapsed") assertTrue("QtTest expand click",events.mouseClick(stage,640,24,Qt.LeftButton,Qt.NoModifier,20)); break
         case 31:
-            assertTrue("Control Center selected",IslandState.mode === "controlCenter"); click("Wi-Fi"); break
+            assertTrue("Timer returned or reopened overview",IslandState.mode === "expanded"); click("Mở bảng điều khiển"); break
         case 32:
-            assertTrue("Wi-Fi toggled in fixture",!network.wifiEnabled); click("Âm thanh"); break
+            assertTrue("Control Center selected",IslandState.mode === "controlCenter"); click("Wi-Fi"); break
         case 33:
-            assertTrue("Mute toggled",audio.muted); click("Yên lặng"); break
+            assertTrue("Wi-Fi toggled in fixture",!network.wifiEnabled); click("Âm thanh"); break
         case 34:
-            assertTrue("DND toggled in fixture",control.dndEnabled); click("Ánh sáng đêm"); break
+            assertTrue("Mute toggled",audio.muted); click("Yên lặng"); break
         case 35:
-            assertTrue("Night light toggled in fixture",control.nightLightEnabled); click("Bật hoặc tắt mic"); assertTrue("Mic toggled in fixture",audio.micMuted); click("Âm lượng",0.30); break
+            assertTrue("DND toggled in fixture",control.dndEnabled); click("Ánh sáng đêm"); break
         case 36:
-            assertTrue("Audio slider changed fixture",audio.volume > 0.15 && audio.volume < 0.45); click("Độ sáng",0.43); break
+            assertTrue("Night light toggled in fixture",control.nightLightEnabled); click("Bật hoặc tắt mic"); assertTrue("Mic toggled in fixture",audio.micMuted); click("Âm lượng",0.30); break
         case 37:
-            assertTrue("Brightness slider changed fixture",brightness.level > 0.30 && brightness.level < 0.60); click("Ghim bảng điều khiển"); break
+            assertTrue("Audio slider changed fixture",audio.volume > 0.15 && audio.volume < 0.45); click("Độ sáng",0.43); break
         case 38:
-            assertTrue("Control Center pinned",IslandState.pinned); click("Bỏ ghim bảng điều khiển"); break
+            assertTrue("Brightness slider changed fixture",brightness.level > 0.30 && brightness.level < 0.60); click("Ghim bảng điều khiển"); break
         case 39:
+            assertTrue("Control Center pinned",IslandState.pinned); click("Bỏ ghim bảng điều khiển"); break
+        case 40:
             assertTrue("Control Center unpinned",!IslandState.pinned); assertTrue("QtTest move away delivered", events.mouseMove(stage,100,690,20,Qt.NoButton,Qt.NoModifier)); break
-        case 40: break
-        case 41:
-            assertTrue("Pointer leave collapsed",IslandState.mode === "collapsed"); assertTrue("QtTest collapsed click delivered",events.mouseClick(stage,640,24,Qt.LeftButton,Qt.NoModifier,20)); break
+        case 41: break
         case 42:
+            assertTrue("Pointer leave collapsed",IslandState.mode === "collapsed"); assertTrue("QtTest collapsed click delivered",events.mouseClick(stage,640,24,Qt.LeftButton,Qt.NoModifier,20)); break
+        case 43:
             assertTrue("Collapsed click expands",IslandState.mode === "expanded"); click("Mở ứng dụng hoặc máy tính"); break
-        case 43: click("Chọn giao diện"); break
-        case 44:
-            assertTrue("Native theme page opened",IslandState.mode === "theme"); assertTrue("QtTest Tab mode",key(Qt.Key_Tab)); assertTrue("QtTest preview Light",key(Qt.Key_Right)); assertTrue("QtTest explicit mode apply",key(Qt.Key_Return)); break
+        case 44: click("Chọn giao diện"); break
         case 45:
-            assertTrue("Theme selection changed fixture",control.themeConfiguredMode === "light"); assertTrue("QtTest Tab mode",key(Qt.Key_Tab)); assertTrue("QtTest preview Auto",key(Qt.Key_Right)); assertTrue("QtTest explicit mode apply",key(Qt.Key_Return)); break
+            assertTrue("Native theme page opened",IslandState.mode === "theme"); assertTrue("QtTest Tab mode",key(Qt.Key_Tab)); assertTrue("QtTest preview Light",key(Qt.Key_Right)); assertTrue("QtTest explicit mode apply",key(Qt.Key_Return)); break
         case 46:
-            assertTrue("Automatic theme selected fixture",control.themeConfiguredMode === "auto"); assertTrue("QtTest preview scheme",key(Qt.Key_Down)); assertTrue("QtTest explicit scheme apply",key(Qt.Key_Return)); break
+            assertTrue("Theme selection changed fixture",control.themeConfiguredMode === "light"); assertTrue("QtTest Tab mode",key(Qt.Key_Tab)); assertTrue("QtTest preview Auto",key(Qt.Key_Right)); assertTrue("QtTest explicit mode apply",key(Qt.Key_Return)); break
         case 47:
-            assertTrue("Named scheme selection updates only fixture",control.currentThemeId === "builtin:Ayu"); click("Quay lại"); break
+            assertTrue("Automatic theme selected fixture",control.themeConfiguredMode === "auto"); assertTrue("QtTest preview scheme",key(Qt.Key_Down)); assertTrue("QtTest explicit scheme apply",key(Qt.Key_Return)); break
         case 48:
-            assertTrue("Theme page returned to launcher",IslandState.mode === "launcher"); click("Menu nguồn"); break
+            assertTrue("Named scheme selection updates only fixture",control.currentThemeId === "builtin:Ayu"); click("Quay lại"); break
         case 49:
-            assertTrue("Native power page opened",IslandState.mode === "power"); click("Tắt máy"); break
+            assertTrue("Theme page returned to launcher",IslandState.mode === "launcher"); click("Menu nguồn"); break
         case 50:
-            assertTrue("Power confirmation required without executing",control.lastSession === "" && !!visibleNamed(stage,"Xác nhận")); click("Hủy"); break
+            assertTrue("Native power page opened",IslandState.mode === "power"); click("Tắt máy"); break
         case 51:
-            assertTrue("Power confirmation canceled safely",control.lastSession === "" && !visibleNamed(stage,"Xác nhận")); click("Ngủ"); break
+            assertTrue("Power confirmation required without executing",control.lastSession === "" && !!visibleNamed(stage,"Xác nhận")); click("Hủy"); break
         case 52:
-            assertTrue("Suspend confirmation present without executing",control.lastSession === "" && !!visibleNamed(stage,"Xác nhận")); click("Xác nhận"); break
+            assertTrue("Power confirmation canceled safely",control.lastSession === "" && !visibleNamed(stage,"Xác nhận")); click("Ngủ"); break
         case 53:
+            assertTrue("Suspend confirmation present without executing",control.lastSession === "" && !!visibleNamed(stage,"Xác nhận")); click("Xác nhận"); break
+        case 54:
             assertTrue("Confirmed action invokes only fixture session",control.lastSession === "suspend" && IslandState.mode === "collapsed");
             assertTrue("QtTest expand click",events.mouseClick(stage,640,24,Qt.LeftButton,Qt.NoModifier,20)); break
-        case 54: click("Mở ứng dụng hoặc máy tính"); break
-        case 55: click("Hình nền"); break
-        case 56:
+        case 55: click("Mở ứng dụng hoặc máy tính"); break
+        case 56: click("Hình nền"); break
+        case 57:
             assertTrue("Native wallpaper carousel opened",IslandState.mode === "wallpaper"); click("Chọn hình nền Dunes · demo"); break
-        case 57: click("Áp dụng"); break
-        case 58:
-            assertTrue("Wallpaper apply changed only fixture",control.wallpaperCurrent === "demo-dunes"); lastPanel=""; click("Wallhaven"); break
+        case 58: click("Áp dụng"); break
         case 59:
+            assertTrue("Wallpaper apply changed only fixture",control.wallpaperCurrent === "demo-dunes"); lastPanel=""; click("Wallhaven"); break
+        case 60:
             assertTrue("Wallhaven from wallpaper page emitted action",lastPanel === "wallhaven");
             IslandState.show("collapsed"); lastPanel="";
             assertTrue("Fixture app notification accepted",IslandState.notifyRich("Demo Mail","Minh","Hẹn gặp lúc 12:30 ✨ <custom> &lt;tag&gt;","org.example.Chat","")); break
-        case 60:
+        case 61:
             assertTrue("Notification summary/body visible",IslandState.mode === "notification" && hasVisibleText(stage,"Minh") && hasVisibleText(stage,"Hẹn gặp lúc 12:30") && hasVisibleText(stage,"<custom> &lt;tag&gt;"));
             assertTrue("Application name is not a visible label",!hasVisibleText(stage,"Demo Mail"));
             click("Mở lịch sử thông báo"); break
-        case 61:
+        case 62:
             assertTrue("Notification history handoff clears all preview text",lastPanel === "notifications" && !IslandState.notificationActive && !IslandState.notificationTitle && !IslandState.notificationBody);
             assertTrue("Second fixture notification accepted",IslandState.notify("Demo Calendar","","")); break
-        case 62:
+        case 63:
             assertTrue("App-only fallback visible with no app label",IslandState.mode === "notification" && !hasVisibleText(stage,"Demo Calendar") && !IslandState.notificationTitle && !IslandState.notificationBody);
             click("Ẩn thông báo trên Island"); break
-        case 63:
+        case 64:
             assertTrue("Dismiss clears only Island notification preview",!IslandState.notificationActive && IslandState.mode === "collapsed");
             console.log("INTERACTION TESTS:",total-failures,"/",total,"passed"); Qt.exit(failures ? 1 : 0); break
         }

@@ -1,0 +1,25 @@
+[Desktop Entry]
+Type=Application
+Name=Tide Island Shortcuts
+Comment=Open pages of the active managed Tide Island
+Exec=@CONTROLLER@ open-page search
+Terminal=false
+NoDisplay=true
+StartupNotify=false
+X-KDE-Shortcuts=Meta+Alt+Space
+Actions=Wallpaper;Theme;Control;
+
+[Desktop Action Wallpaper]
+Name=Tide Wallpaper
+Exec=@CONTROLLER@ open-page wallpaper
+X-KDE-Shortcuts=Meta+Alt+W
+
+[Desktop Action Theme]
+Name=Tide Theme
+Exec=@CONTROLLER@ open-page theme
+X-KDE-Shortcuts=Meta+Alt+T
+
+[Desktop Action Control]
+Name=Tide Control Center
+Exec=@CONTROLLER@ open-page control
+X-KDE-Shortcuts=Meta+Alt+C

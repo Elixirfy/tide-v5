@@ -16,6 +16,7 @@ ClippingRectangle {
     property var network: null
     property var control: null
     property var ownedNotifications: null
+    property bool independentNotifications: ownedNotifications !== null
     signal openPanel(string panel)
 
     readonly property string mode: IslandState.mode
@@ -127,7 +128,8 @@ ClippingRectangle {
         onWorkspaceRequested: IslandState.show("workspacePicker")
         onLauncherRequested: IslandState.show("launcher")
         onTimerRequested: IslandState.show("timer")
-        onOpenPanel: panel => shell.openPanel(panel)
+        onWallpaperRequested: IslandState.show("wallpaper")
+        onThemeRequested: IslandState.show("theme")
         Behavior on opacity { NumberAnimation { duration: 90 } }
     }
 
@@ -148,6 +150,7 @@ ClippingRectangle {
         network: shell.network
         control: shell.control
         ownedNotifications: shell.ownedNotifications
+        independentNotifications: shell.independentNotifications
         onPinRequested: IslandState.togglePinned()
         onBackRequested: IslandState.show("expanded")
         onLauncherRequested: IslandState.show("launcher")
@@ -248,7 +251,7 @@ ClippingRectangle {
         enabled: shown
         opacity: shown ? 1 : 0
         control: shell.control
-        onBackRequested: IslandState.show("launcher")
+        onBackRequested: IslandState.backFromPicker()
         onOpenPanel: panel => shell.openPanel(panel)
         Behavior on y { NumberAnimation { duration: Theme.motion; easing.type: Easing.OutCubic } }
         Behavior on opacity { NumberAnimation { duration: 90 } }
@@ -264,7 +267,7 @@ ClippingRectangle {
         enabled: shown
         opacity: shown ? 1 : 0
         control: shell.control
-        onBackRequested: IslandState.show("launcher")
+        onBackRequested: IslandState.backFromPicker()
         onOpenPanel: panel => shell.openPanel(panel)
         Behavior on y { NumberAnimation { duration: Theme.motion; easing.type: Easing.OutCubic } }
         Behavior on opacity { NumberAnimation { duration: 90 } }

@@ -138,6 +138,7 @@ ShellRoot {
             network: networkService
             control: noctalia
             ownedNotifications: root.independentNotifications ? root.ownedNotifications : null
+            independentNotifications: root.independentNotifications
             countdown: timerService
             onOpenPanel: panelName => root.openNoctaliaPanel(panelName)
         }
@@ -185,6 +186,7 @@ ShellRoot {
         // Smoke-test controls are visual-only; previewOsd never writes devices.
         function showMode(mode: string): bool {
             if (mode === "collapsed") root.cancelHandoff();
+            else if (mode === IslandState.baseMode && mode === IslandState.mode) return true;
             return IslandState.show(mode);
         }
         function dismiss(): void {

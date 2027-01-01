@@ -5,12 +5,14 @@ here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd -- "$here/.." && pwd)"
 fixture="$here/input"
 qs="${QS_BIN:-qs}"
+input_qml="${ISLAND_INPUT_QML:-interaction.qml}"
+case "$input_qml" in interaction.qml|navigation-interaction.qml) ;; *) echo "Unknown input fixture"; exit 2;; esac
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$work"/{project,run,home/.config,home/.cache,home/.local/share,home/.local/state,empty-data,output}
 chmod 700 "$work/run"
 cp -a "$root"/{components,config,state,services} "$work/project/"
-cp "$fixture/interaction.qml" "$work/project/interaction.qml"
+cp "$fixture/$input_qml" "$work/project/interaction.qml"
 cp "$fixture/LocaleTestLabels.js" "$work/project/LocaleTestLabels.js"
 cp "$fixture/sample-art.svg" "$work/project/"
 cp -a "$fixture/sample-wallpapers" "$work/project/"
@@ -35,8 +37,10 @@ export ISLAND_PREVIEW_OUTPUT="$work/output" ISLAND_PREVIEW_LAUNCH_LOG="$work/lau
 export ISLAND_PREVIEW_WIDTH="${ISLAND_PREVIEW_WIDTH:-1280}" ISLAND_PREVIEW_HEIGHT="${ISLAND_PREVIEW_HEIGHT:-720}"
 unset DISPLAY WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS
 python3 "$fixture/setup-desktop-fixtures.py" "$work"
-timeout 75s "$qs" -p "$work/project/interaction.qml" --no-color 2>&1 | tee "$here/input-test-${preview_locale}.log"
-python3 - "$here/input-test-${preview_locale}.log" <<'PY'
+input_log="$here/input-test-${preview_locale}.log"
+if [[ $input_qml == navigation-interaction.qml ]]; then input_log="$here/navigation-input-test-${preview_locale}.log"; fi
+timeout 75s "$qs" -p "$work/project/interaction.qml" --no-color 2>&1 | tee "$input_log"
+python3 - "$input_log" <<'PY'
 import pathlib,re,sys
 t=pathlib.Path(sys.argv[1]).read_text()
 m=re.search(r'INTERACTION TESTS:\s*(\d+)\s*/\s*(\d+)\s+passed',t)

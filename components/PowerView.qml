@@ -49,7 +49,7 @@ Item {
                 text: power.pending ? I18n.tr("Confirm action") : I18n.tr("Session")
                 color: Theme.text; font.family: Theme.displayFont; font.pixelSize: 16; font.weight: Font.DemiBold
             }
-            ActionButton { glyph: "adjust"; hint: I18n.tr("Noctalia power menu"); buttonSize: 26; onClicked: power.openPanel("session") }
+            NavButton { glyph: "adjust"; label: "Noctalia ↗"; external: true; keyboardAccessible: true; hint: I18n.tr("Noctalia power menu"); onClicked: power.openPanel("session") }
         }
         RowLayout {
             Layout.fillWidth: true; Layout.fillHeight: true
@@ -63,6 +63,7 @@ Item {
                     label: power.width < 450 ? modelData.short : modelData.label
                     hint: modelData.label
                     selected: modelData.id === "lock"
+                    external: !power.can(modelData.id)
                     onClicked: power.request(modelData.id)
                 }
             }
@@ -73,7 +74,7 @@ Item {
             Text {
                 Layout.fillWidth: true
                 text: I18n.format("%1? Save your open work first.", [power.actions.find(a => a.id === power.pending)?.label || ""])
-                color: Theme.muted; font.family: Theme.bodyFont; font.pixelSize: 12; elide: Text.ElideRight
+                color: Theme.muted; font.family: Theme.bodyFont; font.pixelSize: Theme.labelSize; elide: Text.ElideRight
             }
             RowLayout {
                 Layout.fillWidth: true

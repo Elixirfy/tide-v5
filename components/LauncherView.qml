@@ -174,7 +174,7 @@ Item {
                 radius: 12; color: Theme.subtleCard; visible: launcher.calculatorMode
                 Text {
                     anchors.centerIn: parent
-                    text: I18n.tr("Calculator"); color: Theme.accent; font.family: Theme.bodyFont; font.pixelSize: 11
+                    text: I18n.tr("Calculator"); color: Theme.accent; font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize
                 }
             }
         }
@@ -212,7 +212,7 @@ Item {
                     ColumnLayout {
                         Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 2
                         Text { Layout.fillWidth: true; text: row.modelData.name; color: Theme.text; font.family: Theme.bodyFont; font.pixelSize: 14; font.weight: Font.DemiBold; elide: Text.ElideRight }
-                        Text { Layout.fillWidth: true; text: row.modelData.comment || row.modelData.genericName || (row.modelData.runInTerminal ? I18n.tr("Open with Noctalia") : I18n.tr("Application")); color: Theme.muted; font.family: Theme.bodyFont; font.pixelSize: 11; elide: Text.ElideRight }
+                        Text { Layout.fillWidth: true; text: row.modelData.runInTerminal ? I18n.tr("Open with Noctalia") + " ↗" : (row.modelData.comment || row.modelData.genericName || I18n.tr("Application")); color: Theme.muted; font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize; elide: Text.ElideRight }
                     }
                 }
                 HoverHandler {
@@ -223,6 +223,7 @@ Item {
                 TapHandler { onTapped: launcher.activate(row.modelData) }
                 Accessible.role: Accessible.Button
                 Accessible.name: row.modelData.name
+                Accessible.description: row.modelData.runInTerminal ? I18n.tr("Opens Noctalia") : ""
                 Accessible.onPressAction: launcher.activate(row.modelData)
             }
             Text {
@@ -254,7 +255,7 @@ Item {
                         text: launcher.result.ok ? I18n.tr("Enter to select result, Ctrl+C to copy")
                             : searchInput.text.trim().length <= 1 ? I18n.tr("Example: = 2+2 · sqrt(16) · pi*3")
                             : I18n.tr(launcher.result.error)
-                        font.family: Theme.bodyFont; font.pixelSize: 11; color: Theme.muted; elide: Text.ElideRight
+                        font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize; color: Theme.muted; elide: Text.ElideRight
                     }
                 }
             }
@@ -263,20 +264,20 @@ Item {
         RowLayout {
             Layout.fillWidth: true; spacing: 5
             visible: !launcher.calculatorMode
-            ActionButton { Layout.fillWidth: true; Layout.minimumWidth: 0; glyph: "clipboard"; label: "Clip"; hint: "Clipboard"; onClicked: launcher.openPanel("clipboard") }
-            ActionButton { Layout.fillWidth: true; Layout.minimumWidth: 0; glyph: "photo"; label: I18n.tr("Photo"); hint: I18n.tr("Wallpaper"); onClicked: launcher.wallpaperRequested() }
-            ActionButton { Layout.fillWidth: true; Layout.minimumWidth: 0; glyph: "wallhaven"; label: "Wall"; hint: "Wallhaven"; onClicked: launcher.openPanel("wallhaven") }
-            ActionButton { Layout.fillWidth: true; Layout.minimumWidth: 0; glyph: "adjust"; label: I18n.tr("Theme"); hint: I18n.tr("Choose appearance"); onClicked: launcher.themeRequested() }
-            ActionButton { Layout.fillWidth: true; Layout.minimumWidth: 0; glyph: "power"; label: I18n.tr("Power"); hint: I18n.tr("Power menu"); onClicked: launcher.powerRequested() }
+            ActionButton { Layout.fillWidth: true; Layout.minimumWidth: 0; keyboardAccessible: true; glyph: "photo"; label: I18n.tr("Wallpaper"); hint: I18n.tr("Wallpaper"); onClicked: launcher.wallpaperRequested() }
+            ActionButton { Layout.fillWidth: true; Layout.minimumWidth: 0; keyboardAccessible: true; glyph: "adjust"; label: I18n.tr("Theme"); hint: I18n.tr("Choose appearance"); onClicked: launcher.themeRequested() }
+            ActionButton { Layout.fillWidth: true; Layout.minimumWidth: 0; keyboardAccessible: true; glyph: "power"; label: I18n.tr("Power"); hint: I18n.tr("Power menu"); onClicked: launcher.powerRequested() }
+            ActionButton { Layout.fillWidth: true; Layout.minimumWidth: 0; keyboardAccessible: true; external: true; glyph: "clipboard"; label: I18n.tr("Clipboard"); hint: I18n.tr("Open Noctalia clipboard"); onClicked: launcher.openPanel("clipboard") }
+            ActionButton { Layout.fillWidth: true; Layout.minimumWidth: 0; keyboardAccessible: true; external: true; glyph: "wallhaven"; label: "Wallhaven"; hint: "Wallhaven"; onClicked: launcher.openPanel("wallhaven") }
         }
         RowLayout {
             Layout.fillWidth: true; spacing: 4
             visible: !launcher.calculatorMode
             Text {
-                Layout.fillWidth: true; text: I18n.tr("↑ ↓ Select  •  Enter Open  •  Esc Close")
-                font.family: Theme.bodyFont; font.pixelSize: 10; color: Theme.muted; elide: Text.ElideRight
+                Layout.fillWidth: true; text: I18n.tr("↑↓ Select · Enter Open · Tab Tools · Esc Close")
+                font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize; color: Theme.muted; elide: Text.ElideRight
             }
-            NavButton { glyph: "apps"; label: "Noctalia"; hint: I18n.tr("Open Noctalia launcher"); onClicked: launcher.openPanel("launcher") }
+            NavButton { glyph: "apps"; label: "Noctalia ↗"; keyboardAccessible: true; external: true; hint: I18n.tr("Open Noctalia launcher"); onClicked: launcher.openPanel("launcher") }
         }
     }
 }

@@ -16,7 +16,8 @@ Item {
     signal workspaceRequested
     signal launcherRequested
     signal timerRequested
-    signal openPanel(string panel)
+    signal wallpaperRequested
+    signal themeRequested
     readonly property bool compact: width < 470
     readonly property int clockWidth: compact ? 122 : 174
 
@@ -27,7 +28,7 @@ Item {
         width: expanded.clockWidth - Theme.padding
         text: I18n.date(expanded.now, expanded.compact)
         font.family: Theme.bodyFont
-        font.pixelSize: compact ? 11 : 12
+        font.pixelSize: compact ? Theme.smallSize : Theme.labelSize
         color: dateHover.hovered ? Theme.accent : Theme.muted
         elide: Text.ElideRight
         Behavior on y { NumberAnimation { duration: Theme.motion; easing.type: Easing.OutCubic } }
@@ -38,34 +39,15 @@ Item {
         Accessible.onPressAction: expanded.calendarRequested()
     }
 
-    Row {
-        x: Theme.padding + 2
-        anchors.bottom: parent.bottom; anchors.bottomMargin: 13
-        spacing: 6
-        ActionButton {
-            glyph: "search"; hint: I18n.tr("Open apps or calculator"); buttonSize: 26
-            onClicked: expanded.launcherRequested()
-        }
-        ActionButton {
-            glyph: "timer"; hint: I18n.tr("Timer"); buttonSize: 26
-            selected: expanded.countdown.running
-            onClicked: expanded.timerRequested()
-        }
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            visible: expanded.countdown.running && !expanded.compact
-            text: expanded.countdown.formatted
-            color: Theme.accent; font.family: Theme.bodyFont; font.pixelSize: 11
-        }
-    }
-
     Item {
         id: centerColumn
         x: expanded.clockWidth
         width: Math.max(0, rightColumn.x - x - 7)
-        height: parent.height
-        visible: width >= 54
+        height: navigation.y
+        visible: width >= 28
+        readonly property bool mini: width < 54
         Column {
+            visible: !centerColumn.mini
             anchors.centerIn: parent
             spacing: 7
             Row {
@@ -76,7 +58,7 @@ Item {
                     text: "WS " + (expanded.workspace.desktops.findIndex(d => d.uuid === expanded.workspace.current) >= 0
                         ? I18n.number(expanded.workspace.desktops.findIndex(d => d.uuid === expanded.workspace.current) + 1) : "—")
                         + "/" + I18n.number(expanded.workspace.desktops.length)
-                    color: Theme.muted; font.pixelSize: 11; font.family: Theme.bodyFont
+                    color: Theme.muted; font.pixelSize: Theme.smallSize; font.family: Theme.bodyFont
                 }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: expanded.workspaceRequested() }
@@ -90,30 +72,89 @@ Item {
                 width: Math.min(implicitWidth, Math.max(1, centerColumn.width))
             }
         }
+        OverviewButton {
+            visible: centerColumn.mini
+            anchors.centerIn: parent
+            width: parent.width
+            compact: true
+            glyph: "workspace"
+            label: expanded.workspace.desktops.findIndex(d => d.uuid === expanded.workspace.current) >= 0
+                ? I18n.number(expanded.workspace.desktops.findIndex(d => d.uuid === expanded.workspace.current) + 1) : "—"
+            hint: I18n.tr("Choose desktop")
+            onClicked: expanded.workspaceRequested()
+        }
     }
 
-    ColumnLayout {
+    Item {
         id: rightColumn
-        anchors.right: parent.right; anchors.rightMargin: Theme.padding
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.padding
         width: Math.min(264, Math.max(126, (parent.width - expanded.clockWidth - Theme.padding) * (expanded.compact ? .83 : .75)))
-        spacing: 9
+        height: navigation.y
         MediaCard {
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width
             flat: true
             media: expanded.media
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 5
-            Item { Layout.fillWidth: true; Layout.minimumWidth: 0 }
-            ActionButton { glyph: "workspace"; hint: I18n.tr("Choose desktop"); buttonSize: 30; visible: !centerColumn.visible; onClicked: expanded.workspaceRequested() }
-            ActionButton { glyph: "wallhaven"; hint: "Wallhaven"; buttonSize: 30; visible: !expanded.compact; onClicked: expanded.openPanel("wallhaven") }
-            StatusNode {
-                battery: expanded.battery; network: expanded.network
-                onClicked: expanded.controlRequested()
-            }
         }
     }
+
+    RowLayout {
+        id: navigation
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: Theme.padding
+        anchors.rightMargin: Theme.padding
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 10
+        height: 38
+        spacing: 5
+        OverviewButton {
+            objectName: "overview-search"
+            Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: implicitWidth
+            compact: expanded.compact
+            glyph: "search"; label: I18n.tr("Search"); hint: I18n.tr("Open apps or calculator")
+            onClicked: expanded.launcherRequested()
+        }
+        OverviewButton {
+            objectName: "overview-wallpaper"
+            Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: implicitWidth
+            compact: expanded.compact
+            glyph: "photo"; label: I18n.tr("Wallpaper")
+            onClicked: expanded.wallpaperRequested()
+        }
+        OverviewButton {
+            objectName: "overview-theme"
+            Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: implicitWidth
+            compact: expanded.compact
+            glyph: "adjust"; label: I18n.tr("Theme"); hint: I18n.tr("Choose appearance")
+            onClicked: expanded.themeRequested()
+        }
+        OverviewButton {
+            objectName: "overview-timer"
+            Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: implicitWidth
+            compact: expanded.compact
+            glyph: "timer"; label: expanded.countdown.running ? expanded.countdown.formatted : I18n.tr("Timer")
+            hint: I18n.tr("Timer"); selected: expanded.countdown.running
+            onClicked: expanded.timerRequested()
+        }
+        OverviewButton {
+            objectName: "overview-workspace"
+            Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: implicitWidth
+            visible: !centerColumn.visible
+            compact: expanded.compact
+            glyph: "workspace"; label: I18n.tr("Desktops"); hint: I18n.tr("Choose desktop")
+            onClicked: expanded.workspaceRequested()
+        }
+        StatusNode {
+            objectName: "overview-controls"
+            compact: expanded.compact
+            Layout.preferredWidth: implicitWidth
+            Layout.minimumWidth: implicitWidth
+            Layout.preferredHeight: navigation.height
+            battery: expanded.battery; network: expanded.network
+            onClicked: expanded.controlRequested()
+        }
+    }
+
 }

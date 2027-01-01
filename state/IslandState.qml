@@ -6,6 +6,7 @@ import "../config"
 Scope {
     id: state
     property string baseMode: "collapsed"
+    property string pickerParent: "collapsed"
     property bool pointerInside: false
     property bool pinned: false
     property bool suppressHover: false
@@ -35,6 +36,8 @@ Scope {
         if (!["collapsed", "peek", "expanded", "controlCenter", "calendar", "timer",
                "workspacePicker", "launcher", "power", "theme", "wallpaper"].includes(mode))
             return false;
+        if (baseMode !== mode && ["wallpaper", "theme"].includes(mode))
+            pickerParent = ["launcher", "expanded"].includes(baseMode) ? baseMode : "collapsed";
         openTimer.stop();
         closeTimer.stop();
         osdTimer.stop();
@@ -49,6 +52,17 @@ Scope {
             entrySettle.restart();
         }
         return true;
+    }
+
+    function backFromPicker(): void {
+        if (baseMode !== "wallpaper" && baseMode !== "theme") return;
+        const target = pickerParent;
+        show(target);
+        if (target === "expanded" && !pointerInside) {
+            // A shrinking Back destination gets the same bounded entry grace as a page.
+            panelEntryPending = true;
+            entrySettle.restart();
+        }
     }
 
     function finishPanelEntry(): void {

@@ -13,8 +13,8 @@ ColumnLayout {
     implicitHeight: 51
     RowLayout {
         Layout.fillWidth: true
-        Text { text: control.caption; color: Theme.muted; font.family: Theme.bodyFont; font.pixelSize: 11; Layout.fillWidth: true }
-        Text { text: I18n.percentage(slider.value * 100); color: Theme.muted; font.family: Theme.bodyFont; font.pixelSize: 11 }
+        Text { text: control.caption; color: Theme.muted; font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize; Layout.fillWidth: true }
+        Text { text: I18n.percentage(slider.value * 100); color: Theme.muted; font.family: Theme.bodyFont; font.pixelSize: Theme.smallSize }
     }
     Slider {
         id: slider

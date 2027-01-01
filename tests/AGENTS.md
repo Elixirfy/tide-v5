@@ -9,3 +9,5 @@ For guard/backends/selection changes, run the applicable adversarial test from t
 Keep failing logs and retest exact merged bytes; no measured performance claims from correctness fixtures.
 For the Island-only preview switch, test strict durable bool/no-follow writes, rapid worker re-enable,
 UI toggle/DND independence and unchanged reserve; no real notifications or native config writes.
+
+For controller open-page changes run `python3 tests/test_open_page.py`; never dispatch a real panel in fixture tests.

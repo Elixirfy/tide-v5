@@ -21,6 +21,13 @@ configuration or core daemon is touched. Also run `python3 tests/test_chaos.py`
 for interrupted startup, final transfer races, corrupt journals/markers,
 failed signaling, output loss and concurrent toggles.
 
+## Internal shortcut guard
+
+Run `python3 tests/test_open_page.py` and `python3 tests/test_shortcut_desktop.py`. Uses the isolated supervisor
+fixture and real controller to verify idempotent internal showMode
+dispatch, inactive/other-checkout/stale/pending/locked/busy refusal and
+rejected IPC without native fallback, start/stop or system settings changes.
+
 ## Code-efficiency regression
 
 From the project root, with Quickshell 0.3.2 available (or set `QS_BIN`):
@@ -161,3 +168,15 @@ QML independent mode: `tests/run-independent-notification-client.sh` and
 isolated runtime. The former uses a synthetic receiver pipe; the latter
 exercises the actual root with test-only software clipping and fake native CLI.
 Normal root adapter and preference toggles remain regression requirements.
+
+
+## Internal navigation / readable labels
+
+```sh
+ISLAND_INPUT_QML=navigation-interaction.qml ISLAND_PREVIEW_LOCALE=en_US.UTF-8 tests/run-input.sh
+ISLAND_INPUT_QML=navigation-interaction.qml ISLAND_PREVIEW_LOCALE=vi_VN.UTF-8 ISLAND_PREVIEW_WIDTH=420 ISLAND_PREVIEW_HEIGHT=690 QT_SCALE_FACTOR=1.5 tests/run-input.sh
+```
+
+Synthetic actual QtTest checks overview label bounds/size, direct internal
+routes, launcher Tab/Enter, picker origin-aware Back/Esc, explicit ↗
+Wallhaven/device-settings handoffs and no implicit backend writes.

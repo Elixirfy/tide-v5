@@ -90,6 +90,9 @@ The stable external `tide-launch` wrapper (installed outside the Git
 checkout) invokes `scripts/tide-island update` then starts the freshly
 resolved controller at the exact same path only after successful update.
 Preserve filename and CLI semantics so old wrappers need not be replaced.
+For optional global shortcuts use controller `open-page search|wallpaper|theme|control|overview`.
+It dispatches existing typed showMode to the verified managed PID only,
+never launching or applying system actions. Do not bind legacy openWallpaper.
 Keep this skill and module docs consistent with current architecture.
 
 Keep app index prewarm and coalesced updates; while app browsing, tokenize

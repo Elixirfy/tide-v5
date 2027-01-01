@@ -6,8 +6,10 @@ description: Design or debug Tide Island's morph animation, keyboard and pointer
 # Island visual and input behavior
 
 The target is a single Dynamite-inspired pill, not a separate dock/menu.
-Overview is horizontal: clock/date left, workspaces center, media/status
-right. CC is taller and scrollable. Use current tokens/theme, not invented
+Overview is horizontal: clock/date left, workspaces center, media right.
+Below, labeled Search/Wallpaper/Theme/Timer/Controls route to internal
+pages. Responsive stacked labels and a mini workspace target fit compact
+outputs without changing the overview 612×134 target. CC is taller and scrollable. Use current tokens/theme, not invented
 pixel-perfect claims; previews measured from video are only estimates.
 
 ## Morph, input and priority
@@ -40,7 +42,12 @@ pixel-perfect claims; previews measured from video are only estimates.
   remain open while selecting by keyboard/scroll rather than triggering
   pointer-leave dismissal. Use OnDemand focus for deliberate interactive pages, None
   when resting/hover/OSD/banner. Esc/back/focus loss are dismissal routes,
-  never an exclusive keyboard grab. Escape must work during destination
+  never an exclusive keyboard grab. Hover-only overview has no keyboard
+  focus; explicit global open-page shortcuts enter controlled pages.
+  Launcher tools are Tab/Space/Enter accessible; native handoffs marked ↗.
+  Picker Back/settled Esc returns to its actual parent (launcher or overview),
+  or collapsed for direct desktop shortcuts; overview return outside uses bounded entry grace.
+  Escape must work during destination
   reveal and after; workspace arrow activity and successful notification-preview switch keyboard
   activity in Control Center postpone normal idle dismissal without making
   either panel permanently open or prolonging the notification lease. Keep workspace UUID/app ID
@@ -107,7 +114,8 @@ irreversible choices require explicit confirmation.
   output, unavailable means empty not guessed colors. Theme preview
   must not persist anything until commit.
 - Installed font fallback only; in-repo vector glyphs without installed
-  icon/Pua fonts. Keep size hierarchy, spacing and legibility. Do not
+  icon/Pua fonts. Use meaningful small labels ≥12 logical px and body/label
+  tokens 14/13; preserve size hierarchy and compact spacing. Do not
   fetch restricted fonts or font packs.
 
 ## Performance hot paths

@@ -60,7 +60,7 @@ Rectangle {
                 horizontalAlignment: Text.AlignRight
                 text: card.media.available ? card.media.title : I18n.tr("No media playing")
                 font.family: Theme.bodyFont
-                font.pixelSize: 12
+                font.pixelSize: Theme.bodySize
                 font.weight: Font.DemiBold
                 color: Theme.text
                 elide: Text.ElideRight
@@ -70,7 +70,7 @@ Rectangle {
                 horizontalAlignment: Text.AlignRight
                 text: card.media.available ? card.media.artist : I18n.tr("No player available")
                 font.family: Theme.bodyFont
-                font.pixelSize: 10
+                font.pixelSize: Theme.smallSize
                 color: Theme.muted
                 elide: Text.ElideRight
             }
