@@ -1127,12 +1127,31 @@ def start(config, rt, independent=False):
 UPDATE_REMOTE = "https://github.com/Elixirfy/tide-v5.git"
 
 
-def update(config, rt):
+def update_mode(config, rt, independent):
     data = rt.load()
-    if data and data.get("independent_notifications") is True:
-        required(not (owned_guard(data) or data["restore"] or owned_child(data) or pending_alive(data)
-                      or same_process(data.get("notification_receiver"))),
-                 "Stop independent Island explicitly before updating; native notifications remain manually disabled")
+    active = bool(data and (owned_guard(data) or data["restore"] or owned_child(data)
+                            or pending_alive(data) or same_process(data.get("notification_receiver"))))
+    if active and data.get("independent_notifications") is True:
+        required(independent, "Stop independent Island explicitly before updating; use --independent-notifications")
+    if independent:
+        if active:
+            required(data.get("independent_notifications") is True
+                     and data.get("config") == str(config) and data.get("phase") == "active"
+                     and owned_guard(data) and owned_child(data) and journal_intact(rt, data),
+                     "Independent update requires an exact active managed independent Island; stop first")
+            native = native_status()
+            required(not native["barVisible"] and not native["locked"],
+                     "Independent update requires the hidden native bar and an unlocked session")
+            required(data.get("notification_receiver") and same_process(data["notification_receiver"]),
+                     "Independent update requires the exact recorded live receiver")
+            owned_health(data, data["child"])
+        else:
+            independent_preflight(require_free=True)
+    return data
+
+
+def update(config, rt, independent=False):
+    update_mode(config, rt, independent)
     required(config == SCRIPT.parent.parent, "Update must run from the installed Git checkout")
     git = executable("git")
     required(not any(name.startswith(("GIT_CONFIG_", "GIT_CONFIG")) or name in {
@@ -1180,14 +1199,16 @@ def update(config, rt):
              "Upstream controller is not an executable regular file")
     required(not any(line.startswith("160000 ") for line in invoke("ls-tree", "-r", target).splitlines()),
              "Updater does not support Git submodules")
+    data = update_mode(config, rt, independent)
     if old == target:
         print("Tide Island is already up to date")
         return True
 
-    data = rt.load()
     if data and (owned_guard(data) or data["restore"] or owned_child(data) or pending_alive(data)):
         required(data.get("config") == str(config), "Another Island checkout is active; update refused")
         required(request_stop(rt, data, force_show=True), "Rollback incomplete; update refused")
+    if independent:
+        independent_preflight(require_free=True)
     required(bar_is_visible(), "Native bar must be confirmed visible before update")
     required(idle_instance(config), "Stop manual or unrecognized Island instance before update")
     clean()
@@ -1198,11 +1219,12 @@ def update(config, rt):
     clean()
     print(f"Updated Tide Island: {old[:12]} -> {target[:12]}")
     # Read the new controller, not the in-memory pre-update implementation.
-    result = subprocess.run([sys.executable, str(SCRIPT), "check"], timeout=60)
+    mode_args = ["--independent-notifications"] if independent else []
+    result = subprocess.run([sys.executable, str(SCRIPT), "check", *mode_args], timeout=60)
     if result.returncode != 0:
         print("Compatibility check failed; Noctalia retained. Resolve the error before start.", file=sys.stderr)
         return False
-    print("Noctalia retained. Run ./scripts/tide-island start when ready.")
+    print("Noctalia retained. Run ./scripts/tide-island start" + (" --independent-notifications" if independent else "") + " when ready.")
     return True
 
 
@@ -1215,15 +1237,15 @@ def main():
     parser.add_argument("--gate-fd", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--qs-executable", help=argparse.SUPPRESS)
     parser.add_argument("--independent-notifications", action="store_true",
-                        help="explicitly start independent notifications after manually disabling native daemon")
+                        help="explicit independent notification start/check/update after manually disabling native daemon")
     args = parser.parse_args()
     os.environ.pop(INDEPENDENT_ENV, None)
     config = args.config.resolve()
     action = "rollback" if args.rollback else args.action
     os.umask(0o077)
     try:
-        required(not args.independent_notifications or action in {"start", "check", "_launch", "_supervise"},
-                 "Independent notification opt-in is valid only for explicit start/check")
+        required(not args.independent_notifications or action in {"start", "check", "update", "_launch", "_supervise"},
+                 "Independent notification opt-in is valid only for explicit start/check/update")
         if action == "_launch":
             return launch_gate(config, args.generation, args.gate_fd, args.qs_executable, args.independent_notifications)
         rt = Runtime()
@@ -1247,7 +1269,7 @@ def main():
             return 0
         with rt.lock("control.lock", seconds=CONTROL_TIMEOUT):
             if action == "update":
-                return 0 if update(config, rt) else 1
+                return 0 if update(config, rt, args.independent_notifications) else 1
             try:
                 data = rt.load()
             except (Failure, OSError):

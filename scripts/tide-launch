@@ -7,7 +7,11 @@ fail() {
     exit 1
 }
 
-[ "$#" -eq 0 ] || fail "No arguments required"
+case "$#" in
+    0) ;;
+    1) [ "$1" = "--independent-notifications" ] || fail "Only --independent-notifications is supported" ;;
+    *) fail "Only --independent-notifications is supported" ;;
+esac
 project=${TIDE_ISLAND_DIR-${HOME:?}/Projects/tide-v5}
 case "$project" in /*) ;; *) fail "TIDE_ISLAND_DIR must be an absolute path" ;; esac
 project=$(realpath -e -- "$project") || fail "Tide checkout not found"
@@ -35,10 +39,10 @@ verify_legacy() {
 
 verify_legacy
 verify_controller
-if "$controller" update; then
+if "$controller" update "$@"; then
     verify_legacy
     verify_controller
-    exec "$controller" start
+    exec "$controller" start "$@"
 else
     code=$?
     printf '%s\n' "Tide launcher: update failed; startup not attempted. If using an older version without update, see the one-time bootstrap in README.md." >&2

@@ -30,3 +30,5 @@ Noctalia panel; repeated requests are idempotent and the CLI is stable.
 Optional `tide-shortcuts` is a render-only, hidden KDE desktop service entry.
 Follow SHORTCUTS.md preflight, exact-path commands, native readback and
 byte-checked removal. Never install/overwrite global assignments implicitly.
+
+External launcher accepts only an optional explicit `--independent-notifications` flag and forwards it to both update and fresh start. No durable auto mode choice. Mode-aware update may stop only exact active independent guard/child/receiver, with native config false and verified owner, after Git fast-forward/clean checks. Confirm native bar visible and FDO name free before checkout mutation; use fresh independent check and never mutate native notification config. Default/old launcher must refuse active independent mode and never silently switch.

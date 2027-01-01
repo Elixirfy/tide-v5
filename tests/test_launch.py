@@ -42,6 +42,17 @@ class LaunchTests(unittest.TestCase):
         self.launch()
         self.assertEqual(self.log(), ["update", "start"])
 
+    def test_explicit_independent_flag_forwarded(self):
+        self.controller('printf "%s %s\\n" "$1" "$2" >> "$TIDE_EVENTS"\n')
+        self.launch(0, "--independent-notifications")
+        self.assertEqual(self.log(), ["update --independent-notifications", "start --independent-notifications"])
+
+    def test_invalid_flag_refused(self):
+        self.controller('exit 0\n')
+        self.launch(1, "--unknown")
+        self.launch(1, "--independent-notifications", "--unknown")
+        self.assertEqual(self.log(), [])
+
     def test_new_controller_executed(self):
         self.controller('''[ "$1" = update ]
 printf 'old update\\n' >> "$TIDE_EVENTS"

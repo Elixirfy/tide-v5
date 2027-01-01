@@ -752,3 +752,7 @@ validation giữ nguyên, không hardcode reserve theo release.
 - Protocol 11/11 and cloud synthetic QML client 35/35 passed; existing exactly two history requests unchanged. Cloud AppDir Qt mismatch warning and sandbox IPC limitation as previously recorded; exact Fedora QA still required.
 
 - Follow-up fixed rejection counters (size/unavailable/invalid/internal) preserve input policy and never expose exception strings, sender or payload. Native prior monitor observed three rejected Notify calls, zero accepted and safe display gate. Protocol12/12 and cloud QML35/35 pass, no production changes in this candidate.
+
+### Explicit independent update-and-launch
+
+- Launcher fixture 12/12; actual local Git / synthetic desktop updater 15/15 pass (including default no-op/update, independent no-op preserves receiver PID, changed version stops verified receiver and restarts only with flag, dirty/diverged/default refusal, competing owner, native bar restoration failure, failed fresh independent check and failed startup fallback). No production desktop or GitHub changes during testing.

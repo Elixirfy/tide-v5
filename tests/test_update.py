@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import unittest
 
-from test_supervisor import Session, SCRIPT
+from test_supervisor import Session, SCRIPT, proc_record
 
 URL = "https://github.com/Elixirfy/tide-v5.git"
 GIT = shutil.which("git")
@@ -23,6 +23,11 @@ class UpdateTests(unittest.TestCase):
         (self.remote / "scripts").mkdir()
         shutil.copy2(SCRIPT, self.remote / "scripts/tide-island")
         (self.remote / "shell.qml").write_text("// fixture\n")
+        (self.remote / "services").mkdir()
+        (self.remote / "services/independent_notification_server.py").write_text(
+            "import ctypes, signal, os\np=os.getppid()\n"
+            "assert ctypes.CDLL(None).prctl(1,signal.SIGKILL,0,0,0)==0\n"
+            "if os.getppid()!=p: raise SystemExit(1)\nwhile True: signal.pause()\n")
         self.commit(self.remote, "initial")
         self.git(self.repo, "init", "-b", "main")
         self.git(self.repo, "fetch", str(self.remote), "main")
@@ -55,8 +60,9 @@ os.execv({GIT!r}, [{GIT!r}, *args])
         (self.remote / "shell.qml").write_text("// update\n")
         return self.commit(self.remote, "update")
 
-    def cmd(self, action, expected=0):
-        result = subprocess.run([str(self.repo / "scripts/tide-island"), action],
+    def cmd(self, action, expected=0, independent=False):
+        args=[str(self.repo / "scripts/tide-island"), action]+(["--independent-notifications"] if independent else [])
+        result = subprocess.run(args,
                                 env=self.s.env, text=True, capture_output=True, timeout=40)
         self.assertEqual(result.returncode, expected, (result.stdout, result.stderr))
         return result
@@ -126,6 +132,88 @@ os.execv({GIT!r}, [{GIT!r}, *args])
         self.assertEqual(self.git(self.repo, "rev-parse", "HEAD"), target)
         self.assertEqual(self.s.state()["events"].count("child-start"), 2)
         self.assertFalse(self.s.state()["bar"])
+
+    def independent_launch(self, expected=0):
+        launcher = self.s.base / "external-independent-launch"
+        shutil.copy2(SCRIPT.parent / "tide-launch", launcher)
+        self.s.env["TIDE_ISLAND_DIR"] = str(self.repo)
+        result = subprocess.run([str(launcher), "--independent-notifications"], env=self.s.env,
+                                text=True, capture_output=True, timeout=70)
+        self.assertEqual(result.returncode, expected, (result.stdout, result.stderr))
+        return result
+
+    def start_independent(self):
+        self.s.state(notification_config="false")
+        self.cmd("start", independent=True)
+        return self.s.record()["notification_receiver"]["pid"]
+
+    def test_independent_no_update_then_update_active(self):
+        old_receiver=self.start_independent()
+        self.independent_launch()
+        self.assertEqual(self.s.record()["notification_receiver"]["pid"], old_receiver)
+        self.assertNotIn("show", self.s.state()["events"])
+        target=self.advance()
+        self.independent_launch()
+        self.assertEqual(self.git(self.repo,"rev-parse","HEAD"),target)
+        self.assertTrue(self.s.record()["independent_notifications"])
+        self.assertFalse(self.s.state()["bar"])
+        self.assertNotEqual(self.s.record()["notification_receiver"]["pid"],old_receiver)
+        self.assertIsNone(proc_record(old_receiver))
+        self.assertEqual(self.s.state()["notification_config"],"false")
+
+    def test_independent_dirty_diverged_and_default_refusal(self):
+        old_receiver=self.start_independent()
+        self.advance()
+        self.cmd("update",1)
+        (self.repo/"shell.qml").write_text("// dirty\n")
+        self.cmd("update",1,independent=True)
+        self.commit(self.repo,"diverged")
+        head=self.git(self.repo,"rev-parse","HEAD")
+        self.cmd("update",1,independent=True)
+        self.assertEqual(self.git(self.repo,"rev-parse","HEAD"),head)
+        self.assertEqual(self.s.record()["notification_receiver"]["pid"],old_receiver)
+        self.assertFalse(self.s.state()["bar"])
+
+    def test_independent_conflicting_owner(self):
+        self.advance()
+        self.s.state(notification_config="false",notification_competitor=os.getpid())
+        self.cmd("update",1,independent=True)
+        self.assertEqual(self.git(self.repo,"rev-parse","HEAD"),self.old)
+        self.assertEqual(self.s.state()["notification_competitor"],os.getpid())
+        self.assertTrue(self.s.state()["bar"])
+
+    def test_independent_rollback_failure(self):
+        receiver=self.start_independent()
+        self.advance()
+        self.s.state(show_fail=True)
+        self.cmd("update",1,independent=True)
+        self.assertEqual(self.git(self.repo,"rev-parse","HEAD"),self.old)
+        self.assertTrue(proc_record(receiver))
+        self.s.state(show_fail=False)
+
+    def test_independent_new_check_failure_no_start(self):
+        receiver=self.start_independent()
+        script=self.remote/"scripts/tide-island"
+        script.write_text(script.read_text().replace('if action == "check":\n',
+                'if action == "check":\n            required(not args.independent_notifications, "synthetic independent check failure")\n'))
+        target=self.commit(self.remote,"check failure")
+        self.independent_launch(expected=1)
+        self.assertEqual(self.git(self.repo,"rev-parse","HEAD"),target)
+        self.assertTrue(self.s.state()["bar"])
+        self.assertIsNone(proc_record(receiver))
+        self.assertFalse(self.s.record()["restore"])
+        self.assertEqual(self.s.state()["notification_config"],"false")
+
+    def test_independent_new_start_failure_fallback(self):
+        receiver=self.start_independent()
+        target=self.advance()
+        self.s.state(hide_fail=True)
+        self.independent_launch(expected=1)
+        self.assertEqual(self.git(self.repo,"rev-parse","HEAD"),target)
+        self.s.fallback()
+        self.assertIsNone(proc_record(receiver))
+        self.assertFalse(self.s.state().get("receiver"))
+        self.assertEqual(self.s.state()["notification_config"],"false")
 
     def test_rollback_failure_never_updated(self):
         self.advance()
