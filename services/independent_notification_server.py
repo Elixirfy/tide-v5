@@ -91,26 +91,31 @@ class Receiver:
         self.output_since = 0.0
         self.stopping = False
         self.exit_code = 1
+        self.counts = dict(notifyAccepted=0, notifyRejected=0, previewEligible=0, previewEmitted=0)
 
     @property
     def safe(self):
         return self.available and self.unlocked and not self.dnd
 
+    def bump(self, counter):
+        self.counts[counter] = min(self.counts[counter] + 1, (1 << 53) - 1)
+
     def send(self, type_, **payload):
         if self.stopping:
-            return
+            return False
         self.sequence += 1
         packet = (json.dumps(dict(generation=self.generation, sequence=self.sequence, dndEpoch=self.dnd_epoch, type=type_, **payload),
                              ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
         if len(self.output) + len(packet) > MAX_OUTPUT:
             self.stop()
-            return
+            return False
         if not self.output:
             self.output_since = time.monotonic()
         self.output.extend(packet)
         if not self.output_watch:
             self.output_watch = GLib.io_add_watch(sys.stdout.fileno(), GLib.PRIORITY_DEFAULT,
                 GLib.IO_OUT | GLib.IO_HUP | GLib.IO_ERR, self.flush_output)
+        return True
 
     def flush_output(self, _source, condition):
         if condition & (GLib.IO_ERR | GLib.IO_HUP):
@@ -128,7 +133,7 @@ class Receiver:
         return True
 
     def status(self):
-        self.send("status", available=self.available, safeToShow=self.safe, dnd=self.dnd)
+        self.send("status", available=self.available, safeToShow=self.safe, dnd=self.dnd, counts=dict(self.counts))
 
     def discard_history_change(self):
         if self.history_change_source:
@@ -297,6 +302,7 @@ class Receiver:
             hint(hints, "category", "s", ""), pairs, urgency,
             hint(hints, "transient", "b", False), hint(hints, "resident", "b", False),
             get(7).get_int32())
+        self.bump("notifyAccepted")
         if changed and self.active_preview == ident:
             self.clear_preview()
         if changed and self.preview_enabled and time.monotonic() - self.last_lock > .25:
@@ -304,12 +310,14 @@ class Receiver:
         if changed and self.safe and self.preview_enabled:
             record = self.store.active.get(ident)
             if record and not record.sensitive:
+                self.bump("previewEligible")
                 self.clear_preview()
                 self.active_preview = ident
                 payload = record.public(icon=installed_icon_file(record.desktop))
                 payload.pop("actions")
                 payload.pop("active")
-                self.send("preview", previewEpoch=self.preview_epoch, **payload)
+                if self.send("preview", previewEpoch=self.preview_epoch, **payload):
+                    self.bump("previewEmitted")
         self.queue_history_change()
         return ident
 
@@ -332,8 +340,12 @@ class Receiver:
                 raise ValueError("Unknown method")
             invocation.return_value(reply)
         except (ValueError, TypeError, GLib.Error):
+            if method == "Notify":
+                self.bump("notifyRejected")
             invocation.return_dbus_error("org.freedesktop.Notifications.Error.Failed", "Notification request rejected")
         except Exception:
+            if method == "Notify":
+                self.bump("notifyRejected")
             invocation.return_dbus_error("org.freedesktop.Notifications.Error.Failed", "Notification request failed")
 
     def handle_command(self, raw):

@@ -17,9 +17,34 @@ Scope {
     property real previewId: 0
     property int previewEpoch: 1
     property int historyEpoch: 0
+    property var receiverCounts: ({notifyAccepted: 0, notifyRejected: 0, previewEligible: 0, previewEmitted: 0})
+    property real qmlReceived: 0
+    property real qmlShown: 0
+    readonly property var diagnostics: ({
+        notifyAccepted: receiverCounts.notifyAccepted,
+        notifyRejected: receiverCounts.notifyRejected,
+        previewEligible: receiverCounts.previewEligible,
+        previewEmitted: receiverCounts.previewEmitted,
+        qmlReceived: qmlReceived,
+        qmlShown: qmlShown
+    })
     signal arrived(string app, string title, string body, string desktopEntry, string verifiedIcon)
     signal unsafe()
     signal previewClosed()
+
+    function acceptCounts(value): void {
+        // Optional metadata: ignore missing/malformed/regressing counters, never change gates.
+        const keys = ["notifyAccepted", "notifyRejected", "previewEligible", "previewEmitted"];
+        if (!value || !keys.every(k => Number.isSafeInteger(value[k]) && value[k] >= receiverCounts[k])
+            || value.previewEmitted > value.previewEligible || value.previewEligible > value.notifyAccepted) return;
+        receiverCounts = {
+            notifyAccepted: value.notifyAccepted, notifyRejected: value.notifyRejected,
+            previewEligible: value.previewEligible, previewEmitted: value.previewEmitted
+        };
+    }
+    function noteOfferResult(shown: bool): void {
+        if (shown && qmlShown < qmlReceived) qmlShown++;
+    }
 
     function validId(id): bool {
         return typeof id === "number" && Number.isInteger(id) && id > 0 && id <= 4294967295;
@@ -114,6 +139,7 @@ Scope {
                 invalidate(false); return;
             }
             if (packet.dnd !== dnd) { invalidate(false); return; }
+            acceptCounts(packet.counts);
             watchdog.restart();
             const wasSafe = safeToShow;
             if (!packet.available || !packet.safeToShow || dnd) { invalidate(packet.available); return; }
@@ -128,6 +154,7 @@ Scope {
             if (!entry) { invalidate(false); return; }
             if (previewEnabled && packet.previewEpoch === previewEpoch) {
                 previewId = entry.id;
+                qmlReceived = Math.min(qmlReceived + 1, Number.MAX_SAFE_INTEGER);
                 arrived(entry.app, entry.title, entry.body, entry.desktopEntry, entry.verifiedIcon);
             }
         } else if (packet.type === "close") {

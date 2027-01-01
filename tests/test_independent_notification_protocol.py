@@ -15,7 +15,7 @@ class ProtocolTests(unittest.TestCase):
     def setUp(self):
         self.r = server.Receiver(42)
         self.packets = []
-        self.r.send = lambda type_, **payload: self.packets.append(dict(type=type_, dndEpoch=self.r.dnd_epoch, **payload))
+        self.r.send = lambda type_, **payload: self.packets.append(dict(type=type_, dndEpoch=self.r.dnd_epoch, **payload)) or True
         self.addCleanup(self.r.discard_history_change)
         self.r.available = self.r.unlocked = True
         self.r.last_lock = time.monotonic()
@@ -36,6 +36,27 @@ class ProtocolTests(unittest.TestCase):
             "Example", replaces, "/secret/image.png", title, "<b>body</b>",
             ["open", "Open", "inline-reply", "Reply"], hints, -1))
         return self.r.notify(sender, variant)
+
+    def test_aggregate_diagnostics_only_counts(self):
+        self.notify(title="Preview disabled")
+        self.command(op="preview", enabled=True, previewEpoch=1)
+        self.notify(title="Normal")
+        self.notify(title="Verification code 123456")
+        self.command(op="dnd", enabled=True, dndEpoch=1)
+        self.notify(title="Suppressed")
+        self.r.status()
+        counts = self.packets[-1]["counts"]
+        self.assertEqual(counts, dict(notifyAccepted=4, notifyRejected=0, previewEligible=1, previewEmitted=1))
+        # Invalid method caller only increments the aggregate rejection, no content.
+        errors=[]
+        class Invocation:
+            def return_dbus_error(self, *args): errors.append(args)
+        self.r.method(None,":1.5",None,None,"Notify",None,Invocation())
+        self.r.status()
+        self.assertEqual(self.packets[-1]["counts"]["notifyRejected"],1)
+        self.assertTrue(errors)
+        self.assertTrue(all(type(v) is int for v in self.packets[-1]["counts"].values()))
+        self.assertNotIn("Suppressed",json.dumps(self.packets[-1]))
 
     def test_default_off_epoch_and_no_replay(self):
         first = self.notify()

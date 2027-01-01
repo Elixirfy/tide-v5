@@ -746,3 +746,7 @@ validation giữ nguyên, không hardcode reserve theo release.
 
 - Native Fedora observation on prior release: held synthetic D-Bus sender produced notification mode at 0.05s; disconnect at 3.01s caused immediate collapse despite enabled/safe true. Original notify-send exits immediately, explaining missed preview. No real notification payload read.
 - Core 12/12 and protocol 10/10 pass. New private-bus regression verifies accepted preview survives sender disconnect, action/close/replacement fences, history active until expiry. Production candidate not yet deployed.
+
+### Aggregate notification diagnostics (privacy-preserving)
+- Separate counters for accepted/rejected FDO Notify, backend eligible/enqueued preview, QML received/shown. Status-only metadata, no content/IDs/app attribution/timestamps/persistence. Backend suppression = accepted minus eligible, parser/gate drop = enqueued minus QML received after status catches up, modal suppression = QML received minus shown. Counts reset per receiver instance; status snapshots may be ahead/behind a just-arrived packet for at most the regular tick.
+- Protocol 11/11 and cloud synthetic QML client 35/35 passed; existing exactly two history requests unchanged. Cloud AppDir Qt mismatch warning and sandbox IPC limitation as previously recorded; exact Fedora QA still required.

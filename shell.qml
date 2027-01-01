@@ -76,10 +76,12 @@ ShellRoot {
         id: independentLoader
         active: root.independentNotifications
         IndependentNotificationService {
+            id: independentService
             previewEnabled: NotificationPreference.enabled
             onArrived: (app, title, body, desktopEntry, verifiedIcon) => {
-                if (!safeToShow || !IslandState.notifyRich(app, title, body, desktopEntry, verifiedIcon))
-                    IslandState.dismissNotification();
+                const shown = safeToShow && IslandState.notifyRich(app, title, body, desktopEntry, verifiedIcon);
+                independentService.noteOfferResult(shown);
+                if (!shown) IslandState.dismissNotification();
             }
             onPreviewClosed: IslandState.dismissNotification()
             onUnsafe: IslandState.dismissNotification()
@@ -235,6 +237,7 @@ ShellRoot {
                 notificationsSafe: notifications?.safeToShow ?? false,
                 independentNotifications: root.independentNotifications,
                 notificationReceiverPid: ownedNotifications?.receiverPid ?? null,
+                notificationDiagnostics: ownedNotifications?.diagnostics ?? null,
                 notificationActive: IslandState.notificationActive,
                 reservedTop: panel.reservedZone,
                 timerRunning: timerService.running,

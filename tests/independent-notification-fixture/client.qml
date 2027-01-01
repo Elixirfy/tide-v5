@@ -73,7 +73,14 @@ ShellRoot {
             check(!client.safeToShow, "initially private gate closed");
             preview(client.previewEpoch, 1); check(arrivals === 0, "no preview before gate");
             status(true,true,false); check(client.available && client.safeToShow, "verified status opens gate");
+            packet({type:"status",available:true,safeToShow:true,dnd:false,counts:{notifyAccepted:3,notifyRejected:1,previewEligible:2,previewEmitted:2,app:"private ignored"}});
+            check(client.diagnostics.notifyAccepted === 3 && client.diagnostics.previewEmitted === 2
+                && client.diagnostics.app === undefined, "aggregate counters omit arbitrary fields");
+            packet({type:"status",available:true,safeToShow:true,dnd:false,counts:{notifyAccepted:1,notifyRejected:0,previewEligible:1,previewEmitted:1}});
+            check(client.diagnostics.notifyAccepted === 3 && client.safeToShow, "regressing counts ignored without changing gate");
             preview(client.previewEpoch,2); check(arrivals === 1 && lastTitle === "Ngọc Đức", "actual native text emitted");
+            client.noteOfferResult(true);
+            check(client.diagnostics.qmlReceived === 1 && client.diagnostics.qmlShown === 1, "accepted offer counters");
             const old = client.previewEpoch;
             client.previewEnabled = false; check(client.previewId === 0 && clears === 1, "turn off clears preview");
             check(client.receiverPid !== null && client.available, "turn off does not stop own receiver");
