@@ -28,3 +28,12 @@ existing Control Center, disappears on close/unsafe gate, and only invokes an
 active record's matching revision. Never send notification content through IPC
 status, argv, logs or automatic network/image fetches. Root and client tests use
 only synthetic private stdio, no real notification bus.
+
+## Documentation contract
+
+For every functionality change, bug fix or architecture decision, update
+relevant README.md, AGENTS.md, VERIFICATION.md and agent skills/context
+with accurate behavior, usage, tests, limitations and current status before
+commit/push. Every AGENTS.md we create repeats this rule. Put explanations
+and notes in centralized Markdown; keep code comments minimal, preserving
+safety-critical comments and non-obvious invariants. See [documentation discipline](../.agents/skills/documentation-discipline/SKILL.md).

@@ -8,7 +8,9 @@ description: Verify or package Tide Island changes using native QML/state/backen
 Before changing production, record the exact source used for the test.
 Separate development copy from installed `~/.config/quickshell/island`;
 no autostart, sudo, compositor restart or Tide hide merely to test a page.
-Root AGENTS and other skills define invariants.
+Root AGENTS and other skills define invariants. Before commit/push, apply
+[documentation discipline](../documentation-discipline/SKILL.md) in the
+same change; link exact test evidence and state what remains unverified.
 
 ## Cloud verification
 

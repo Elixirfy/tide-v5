@@ -42,3 +42,12 @@ previous paths only in the previously confirmed same effective directory; a
 current change must not reorder same-folder thumbnails or change the capped
 catalog. External current is a separate tail; real removal/source changes
 reconcile normally.
+
+## Documentation contract
+
+For every functionality change, bug fix or architecture decision, update
+relevant README.md, AGENTS.md, VERIFICATION.md and agent skills/context
+with accurate behavior, usage, tests, limitations and current status before
+commit/push. Every AGENTS.md we create repeats this rule. Put explanations
+and notes in centralized Markdown; keep code comments minimal, preserving
+safety-critical comments and non-obvious invariants. See [documentation discipline](../.agents/skills/documentation-discipline/SKILL.md).

@@ -22,6 +22,16 @@ mở đầu. Tối ưu tìm app/lịch/scanning hình nền và cleanup cue, gi�
 chất lượng ảnh, chuyển động và hành vi; chưa có số đo giảm RAM.
 Không cần cài bộ font hay runtime bổ sung.
 
+## Phát triển và tài liệu
+
+Mỗi thay đổi chức năng, sửa lỗi hoặc quyết định kiến trúc phải cập nhật
+README, AGENTS, VERIFICATION và skill/context liên quan trước khi commit/push;
+ghi đúng cách sử dụng, kiểm thử, giới hạn và trạng thái hiện tại. Quy trình:
+[documentation discipline](.agents/skills/documentation-discipline/SKILL.md),
+[instructions](AGENTS.md) và [kết quả kiểm thử](VERIFICATION.md).
+Đưa giải thích và ghi chú vào Markdown, chỉ giữ comment code tối thiểu
+cần thiết cho an toàn và các hành vi khó hiểu.
+
 ## Chạy thử hoặc chuyển bar an toàn
 
 Trong phiên Wayland/KineticWE, giải nén hoặc clone vào thư mục riêng.

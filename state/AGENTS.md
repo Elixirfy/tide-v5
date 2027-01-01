@@ -9,3 +9,12 @@ Theme/Wallpaper return to their actual parent (launcher or overview); direct sho
 returns collapsed. Returning to overview outside the pointer gets bounded entry grace.
 Direct shortcut open is idempotent.
 Fast Escape during reveal still collapses, hover overview must not steal keyboard focus.
+
+## Documentation contract
+
+For every functionality change, bug fix or architecture decision, update
+relevant README.md, AGENTS.md, VERIFICATION.md and agent skills/context
+with accurate behavior, usage, tests, limitations and current status before
+commit/push. Every AGENTS.md we create repeats this rule. Put explanations
+and notes in centralized Markdown; keep code comments minimal, preserving
+safety-critical comments and non-obvious invariants. See [documentation discipline](../.agents/skills/documentation-discipline/SKILL.md).

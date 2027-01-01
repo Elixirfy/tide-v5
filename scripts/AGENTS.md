@@ -34,3 +34,12 @@ byte-checked removal. Never install/overwrite global assignments implicitly.
 External launcher accepts only an optional explicit `--independent-notifications` flag and forwards it to both update and fresh start. No durable auto mode choice. Mode-aware update may stop only exact active independent guard/child/receiver, with native config false and verified owner, after Git fast-forward/clean checks. Confirm native bar visible and FDO name free before checkout mutation; use fresh independent check and never mutate native notification config. Default/old launcher must refuse active independent mode and never silently switch.
 
 Autostart is a separate explicit independent-mode KineticWE user unit. No Git/network/update at login and no native configuration writes. The session target starts before the native shell, so Type=simple readiness must be asynchronous and bounded; never add a synchronous oneshot readiness or dependency that blocks target completion. Verify desktop identity, runtime socket/compositor PID and KWin owner, current native shell session, native policy and vacant FDO name. One guarded start only; hold own cgroup through guard/sentinel recovery, never adopt manual/external Tide or initiate restart loops. Unit shutdown stops only exact same-generation own cgroup guard under the controller control lock if session remains alive, never by a separate generic stop command. Recheck cancellation and session before/after launching the direct frontend. Only a stamped prior-session restore journal with no live processes or pending launch/transfer permits ordinary controller stale recovery.
+
+## Documentation contract
+
+For every functionality change, bug fix or architecture decision, update
+relevant README.md, AGENTS.md, VERIFICATION.md and agent skills/context
+with accurate behavior, usage, tests, limitations and current status before
+commit/push. Every AGENTS.md we create repeats this rule. Put explanations
+and notes in centralized Markdown; keep code comments minimal, preserving
+safety-critical comments and non-obvious invariants. See [documentation discipline](../.agents/skills/documentation-discipline/SKILL.md).

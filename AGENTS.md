@@ -18,6 +18,9 @@ every document:
   Noctalia integrations, notification privacy, action safety.
 - [island-test-release](.agents/skills/island-test-release/SKILL.md):
   reproducible tests, cloud limits, packaging, real-session trial/rollback.
+- [documentation-discipline](.agents/skills/documentation-discipline/SKILL.md):
+  synchronize behavior, usage, test evidence, limits and current status
+  before every commit or push.
 
 ## Non-negotiable project invariants
 
@@ -65,13 +68,14 @@ every document:
   Noctalia core remains functional, including Floating Wallhaven and Accordion.
 - Use installed services and fonts; don't introduce a heavyweight runtime,
   dependency bundle, global configuration or autostart without request.
-- Keep code comments sparse: explain non-obvious invariants, safety and
-  race conditions next to the relevant code; move repeated architecture
-  and troubleshooting prose into the project skills. Preserve pragmas,
-  licenses and source attribution. Keep README.md, VERIFICATION.md,
-  affected module AGENTS.md and relevant project skill(s) synchronized
-  with behavior and test evidence in the same change; remove obsolete
-  instructions rather than accumulating conflicting historical guidance.
+- Documentation is part of every functionality change, bug fix or
+  architecture decision. Update relevant README.md, AGENTS.md,
+  VERIFICATION.md and agent skills/context with accurate behavior, usage,
+  tests, limitations and current status before commit/push. Every AGENTS.md
+  we create repeats this rule. Put explanations and notes in centralized
+  Markdown, replace obsolete guidance, and keep code comments minimal:
+  retain only non-obvious invariants, safety-critical details and races.
+  Preserve pragmas, licenses and source attribution.
 - Verify the real relevant behavior in the isolated test environment.
   Distinguish QML offscreen/fixture results from a real KineticWE session.
   No Fedora write/activation unless explicitly requested. Never run real

@@ -979,3 +979,17 @@ existing motion, icon-only app representation, locale and privacy gates.
 ### KineticWE session-bound autostart candidate
 - Exact 0.2.3 source starts kineticwe-session.target asynchronously relative to native shell readiness; after compositor exit withdraws PID file then stops target. No XDG-autostart reliance, no Git/network on login.
 - Synthetic autostart lifecycle 16/16 (wrong desktop/cgroup, managed/manual duplicate, occupied FDO, one explicit start, bounded readiness, changed identity, SIGTERM exact generation and foreign generation refusal, unit semantics, cancellation during preflight/Popen, stale prior-session journal recovery versus pending/live refusal, and generation recheck under controller lock). Native login/logoff has not been exercised.
+
+## Documentation discipline
+
+Parent source `61e5100b998ea8b826d2fb1866ae4859aa259ea99f2d45081c558d18bcaaadc5`.
+Documentation-only change: the universal synchronization rule is repeated in
+all seven tracked AGENTS.md files, with a dedicated linked project skill and
+README/test-release guidance. The rule applies to functionality changes, bug
+fixes and architecture decisions before commit/push (actual behavior, usage,
+tests, limitations, current status, relevant agent skills/context), with
+explanations/notes in Markdown and minimal safety-critical code comments.
+No runtime
+behavior, dependency, test or configuration change. Non-document tracked
+blob hashes and modes were compared against the parent; all are identical.
+This documentation change does not constitute new native/runtime validation.
