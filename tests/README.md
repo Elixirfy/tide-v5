@@ -199,3 +199,10 @@ This native QtTest fixture verifies actual centered card path (not only
 selected model index), immediate current-prepend rebase, rapid reversal,
 repeated Apply, pending readback with later browse, stale/removed path,
 shrinking model, same-order metadata glide, and reopen. All writes mocked.
+
+Stable wallpaper catalog: `python3 tests/test_wallpaper_scan.py` and
+`tests/run-wallpaper-order.sh` exercise alternating far-apart selections
+(including synthetic qmr7or), actual QML view/service and fake native readback,
+relative path ordering, rapid reversal, repeated Apply, mode/theme source,
+real fixture add/removal, cap40 retention and exact setter count. No real
+desktop wallpaper or theme changes.

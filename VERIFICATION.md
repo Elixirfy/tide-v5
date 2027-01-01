@@ -910,3 +910,44 @@ reserve42. No history/backend/notification privacy or motion changes.
 - Cloud Quickshell software offscreen uses system fallback Sans Serif and
   test-only clip substitute; matching installed Fedora runtime/system
   font and real compositor input remain separate QA.
+
+## Stable wallpaper catalog order
+
+Base published `39269b08daa3037659f0b1402725a072af3d1d1762a36f2d4ae9b118806f5aa6`.
+The earlier visual rebase fixed centered identity, but the scanner still
+prepended the active wallpaper before sorting others. Each successful
+native readback moved a different path to index 0 and displaced neighbors.
+The selected image's real center could be correct while the rest jumped.
+Independent baseline reproduction confirmed both order and capped membership
+mutation.
+
+The scanner now sorts by path, independent of the current wallpaper.
+It preserves the bounded set of revalidated direct same-directory paths
+from the last confirmed catalog and fills available positions deterministically;
+an externally selected same-directory current beyond the cap is admitted
+once and retained after later Apply. A genuinely outside current appears
+as a separate tail without parent scan. Actual addition/removal, changed
+directory/output and unavailable/unsafe paths may reconcile the catalog;
+the initial set after process restart is rebuilt from the bounded scan.
+Same-directory normal Apply leaves complete path order and membership
+unchanged (no model rebuild or visual rebase); current highlight and
+ordinary carousel motion stay independent. Existing source precedence,
+symlink checks, scan cap/deadline, selected path revalidation, ack/readback,
+theme last-action policy, fog and single-window reserve unchanged.
+
+- Python synthetic **17/17**: far-apart qmr7or current switches, cap40
+  exceptional/retained current, separate external tail, legitimate file
+  add/remove, invalid/symlink/prior cross-directory and XDG fallback.
+- Matching installed Fedora Quickshell/Qt actual WallpaperView +
+  WallpaperService native QtTest in isolated private bubblewrap,
+  synthetic valid PNGs + strict fake Noctalia: **43/43**, exact five
+  intended mock wallpaper-set commands, no theme setter. Repeated Enter,
+  rapid reversal, alternating far targets, stable qmr7or position, fixed
+  and wallpaper-derived modes, new/remove and retained cap40 verified.
+  Two initial runner attempts completed without debug assertion logs;
+  unchanged earlier fixture behaved the same. Explicit native
+  `--log-rules qml.debug=true` produced the full verified result.
+- Cloud attachment stalled; this exact isolated source checkout and
+  tests ran on Fedora with read-only runtime bindings, private HOME,
+  mount/PID/network namespace, no host display/session D-Bus. No live
+  checkout, native settings, or user images changed/read during the tests.

@@ -36,3 +36,9 @@ only when all native directory settings are empty. The async scanner is
 bounded, nonrecursive, no shell eval or symlink/parent-directory inference;
 revalidate native authority and selected path before apply.
 For GTK portal notifications, one canonical image-data variant of exact (iiibiiay) shape and positive coherent width/height/rowstride, 8-bit channels=3/4 matching alpha and exact raw size (final padding optional) may be ignored under an 8 MiB total wire payload cap. Preserve the existing 1 MiB non-image serialized bound and cap oversized hint dictionary/keys; duplicate canonical key, wrong variant type, other oversized data and total overflow refuse. Inspect byte-array serialized size only, never unpack raw image bytes, and never display supplied image; normal sanitization/lock/DND/sender policy unchanged.
+
+Wallpaper catalog order is path-based, never current-first. Revalidate bounded
+previous paths only in the previously confirmed same effective directory; a
+current change must not reorder same-folder thumbnails or change the capped
+catalog. External current is a separate tail; real removal/source changes
+reconcile normally.

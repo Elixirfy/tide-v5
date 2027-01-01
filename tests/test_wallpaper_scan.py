@@ -28,20 +28,20 @@ class WallpaperScanTests(unittest.TestCase):
         path.touch()
         return str(path)
 
-    def scan(self, current="", directory="", fallback=True):
-        return scan(directory, current, fallback, self.env)
+    def scan(self, current="", directory="", fallback=True, previous=("", ())):
+        return scan(directory, current, fallback, self.env, *previous)
 
     def config_pictures(self, value):
         (self.config / "user-dirs.dirs").write_text(f'XDG_PICTURES_DIR="{value}"\n')
 
-    def test_missing_native_dir_uses_pictures_current_first(self):
+    def test_missing_native_dir_uses_pictures_path_order(self):
         current = self.image(self.pictures, "b.jpg")
         one = self.image(self.pictures, "a.png")
         two = self.image(self.pictures, "c.JPEG")
         self.image(self.pictures, "not-image.txt")
         nested = self.pictures / "nested"; nested.mkdir()
         self.image(nested, "private.png")
-        self.assertEqual(self.scan(current), (str(self.pictures), [current, one, two]))
+        self.assertEqual(self.scan(current), (str(self.pictures), [one, current, two]))
 
     def test_xdg_env_precedes_user_dirs(self):
         configured = self.home / "Configured"; configured.mkdir()
@@ -73,14 +73,14 @@ class WallpaperScanTests(unittest.TestCase):
         current = self.image(other, "current.jpg")
         self.image(other, "private.png")
         self.assertEqual(self.scan(), (str(self.pictures), [selected]))
-        self.assertEqual(self.scan(current), (str(self.pictures), [current, selected]))
+        self.assertEqual(self.scan(current), (str(self.pictures), [selected, current]))
 
     def test_configured_directory_authority_and_invalid_no_fallback(self):
         configured = self.root / "explicit"; configured.mkdir()
         current = self.image(self.pictures, "current.png")
         self.image(self.pictures, "not-scanned.png")
         chosen = self.image(configured, "selected.jpg")
-        self.assertEqual(self.scan(current, str(configured), False), (str(configured), [current, chosen]))
+        self.assertEqual(self.scan(current, str(configured), False), (str(configured), [chosen, current]))
         self.assertEqual(self.scan(current, str(configured / "missing"), False), ("", [current]))
 
     def test_root_home_and_ancestors_blocked(self):
@@ -126,9 +126,69 @@ class WallpaperScanTests(unittest.TestCase):
         directory, paths = self.scan(current)
         self.assertEqual(directory, str(self.pictures))
         self.assertEqual(len(paths), MAX_PATHS)
-        self.assertEqual(paths[0], current)
-        self.assertEqual(paths[1:], sorted(paths[1:]))
+        self.assertIn(current, paths)
+        self.assertEqual(paths, sorted(paths))
         self.assertTrue(all("\n" not in path and "  " not in path for path in paths))
+
+    def test_far_apart_current_switches_do_not_reorder_qmr7or(self):
+        paths = [self.image(self.pictures, name) for name in
+                 ("z.jpg", "qmr7or.jpg", "a.jpg", "m.jpg", "b.png")]
+        stable = sorted(paths)
+        previous = ("", ())
+        for current in (paths[1], paths[0], paths[2], paths[3], paths[1], paths[4]):
+            previous = self.scan(current=current, previous=previous)
+            self.assertEqual(previous, (str(self.pictures), stable))
+
+    def test_cap_catalog_keeps_initial_out_of_cap_current_after_apply(self):
+        paths = [self.image(self.pictures, f"{n:02}.jpg") for n in reversed(range(60))]
+        exceptional = paths[0]
+        previous = self.scan(current=exceptional)
+        stable = sorted(sorted(paths)[:MAX_PATHS - 1] + [exceptional])
+        self.assertEqual(previous, (str(self.pictures), stable))
+        for current in (stable[0], stable[-2], stable[-1], stable[10], stable[0]):
+            previous = self.scan(current=current, previous=previous)
+            self.assertEqual(previous, (str(self.pictures), stable))
+        # A new externally applied, out-of-catalog current is admitted once,
+        # then remains when an ordinary listed wallpaper is applied.
+        external = paths[1]
+        previous = self.scan(current=external, previous=previous)
+        self.assertIn(external, previous[1])
+        changed = previous[1]
+        self.assertEqual(self.scan(current=changed[0], previous=previous),
+                         (str(self.pictures), changed))
+
+    def test_new_removed_and_symlink_paths_reconciled_deterministically(self):
+        a, b, c = [self.image(self.pictures, name) for name in ("a.jpg", "b.jpg", "c.jpg")]
+        previous = self.scan(current=b)
+        self.assertEqual(previous[1], [a, b, c])
+        Path(a).unlink()
+        Path(c).unlink()
+        external = self.image(self.root, "outside.jpg")
+        Path(c).symlink_to(external)
+        d = self.image(self.pictures, "d.png")
+        first = self.image(self.pictures, "00.png")
+        previous = self.scan(current=b, previous=previous)
+        self.assertEqual(previous, (str(self.pictures), [first, b, d]))
+        self.assertEqual(self.scan(current=d, previous=previous), previous)
+
+    def test_prior_catalog_never_crosses_effective_directory(self):
+        inside = self.image(self.pictures, "live.jpg")
+        outside_dir = self.home / "Other"; outside_dir.mkdir()
+        outside = self.image(outside_dir, "old.jpg")
+        previous = (str(outside_dir), [outside])
+        self.assertEqual(self.scan(current=inside, previous=previous),
+                         (str(self.pictures), [inside]))
+        # Same claimed directory with an unrelated retained path is rejected.
+        self.assertEqual(self.scan(current=inside, previous=(str(self.pictures), [outside])),
+                         (str(self.pictures), [inside]))
+
+    def test_external_current_tail_does_not_permute_directory(self):
+        a, b, c = [self.image(self.pictures, name) for name in ("a.jpg", "b.jpg", "c.jpg")]
+        external = self.image(self.root, "old.jpg")
+        previous = self.scan(current=external)
+        self.assertEqual(previous, (str(self.pictures), [a, b, c, external]))
+        self.assertEqual(self.scan(current=b, previous=previous),
+                         (str(self.pictures), [a, b, c]))
 
     def test_entry_scan_limit_even_without_images(self):
         for n in range(20):

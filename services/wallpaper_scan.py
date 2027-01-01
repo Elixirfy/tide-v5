@@ -122,42 +122,71 @@ def image_path(value):
         return ""
 
 
-def scan(directory, current, use_default, env):
-    """Current file is authoritative; other candidates come only from effective directory."""
+def scan(directory, current, use_default, env, previous_directory="", previous_paths=()):
+    """Keep the bounded same-folder catalog stable; current is a selection, not a sort key."""
     home = absolute(env.get("HOME", ""))
     directory = directory_path(default_pictures(env) if use_default else directory, home, use_default)
     current_path = image_path(current)
-    paths = [current] if current_path else []
-    candidates = []
+    inside = bool(directory and current_path and os.path.dirname(current_path) == directory
+                  and "  " not in current_path)
+    capacity = MAX_PATHS - int(bool(current_path and not inside))
+    candidates = set()
+    retained = set()
     if directory:
         try:
             fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
             try:
+                if directory == previous_directory:
+                    for old in previous_paths[:MAX_PATHS]:
+                        if not absolute(old) or os.path.dirname(os.path.normpath(old)) != directory:
+                            continue
+                        valid = image_path(old)
+                        if valid and os.path.dirname(valid) == directory and "  " not in valid:
+                            retained.add(valid)
                 with os.scandir(fd) as stream:
                     for index, item in enumerate(stream):
-                        if index >= MAX_ENTRIES or len(candidates) + len(paths) >= MAX_PATHS:
+                        if index >= MAX_ENTRIES:
                             break
                         path = os.path.join(directory, item.name)
-                        if (not absolute(path) or path == current_path or "  " in path
+                        if (not absolute(path) or "  " in path
                                 or Path(item.name).suffix.lower() not in IMAGES):
                             continue
                         try:
                             if item.is_file(follow_symlinks=False) and os.access(item.name, os.R_OK, dir_fd=fd, follow_symlinks=False):
-                                candidates.append(path)
+                                candidates.add(path)
                         except OSError:
                             continue
             finally:
                 os.close(fd)
         except OSError:
             directory = ""
-            candidates = []
-    return directory, paths + sorted(candidates)
+            inside = False
+            capacity = MAX_PATHS - int(bool(current_path))
+            candidates.clear()
+            retained.clear()
+    catalog = set(sorted(retained)[:capacity])
+    if inside and current_path not in catalog:
+        # An externally applied same-directory image beyond the cap must
+        # become visible once, then remain part of this catalog.
+        if len(catalog) >= capacity:
+            catalog.remove(max(catalog))
+        catalog.add(current_path)
+    for path in sorted(candidates - catalog):
+        if len(catalog) >= capacity:
+            break
+        catalog.add(path)
+    paths = [current if path == current_path else path for path in sorted(catalog)]
+    if current_path and not inside:
+        paths.append(current)
+    return directory, paths
 
 
 def main():
-    if len(sys.argv) != 4 or sys.argv[3] not in {"default", "configured"}:
+    if not 4 <= len(sys.argv) <= 5 + MAX_PATHS or sys.argv[3] not in {"default", "configured"}:
         return 2
-    directory, paths = scan(sys.argv[1], sys.argv[2], sys.argv[3] == "default", os.environ)
+    previous_directory = sys.argv[4] if len(sys.argv) >= 5 else ""
+    directory, paths = scan(sys.argv[1], sys.argv[2], sys.argv[3] == "default", os.environ,
+                            previous_directory, sys.argv[5:])
     sys.stdout.buffer.write(("\0".join([directory, *paths]) + "\0").encode("utf-8"))
     return 0
 

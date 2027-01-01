@@ -142,14 +142,15 @@ ShellRoot {
                     if(wall.busy || root.age < 500) return;
                     root.check("empty native dirs resolve Pictures with five regular images",
                         wall.directory===pictures && wall.wallpapers.length===5 && wall.current===pictures+"/current.jpg"
-                        && wall.wallpapers[0].path===wall.current && !wall.wallpapers.some(w=>w.name==="escape.png"||w.name==="private.png"),
+                        && wall.wallpapers.map(w=>w.name).join(",")==="current.jpg,four.png,one.jpg,three.png,two.jpg" && !wall.wallpapers.some(w=>w.name==="escape.png"||w.name==="private.png"),
                         {directory:wall.directory,files:wall.wallpapers.map(w=>w.name)});
                     root.check("default-folder selection submitted",wall.apply(pictures+"/three.png"),{busy:wall.busy});
                     root.advance(); break;
                 case 2:
                     if(wall.busy || root.age < 500) return;
                     root.check("default-folder commit acknowledged and read back",wall.current===pictures+"/three.png"
-                        && events.includes("wall-applied:"+pictures+"/three.png"),{events:events,current:wall.current});
+                        && events.includes("wall-applied:"+pictures+"/three.png")
+                        && wall.wallpapers.map(w=>w.name).join(",")==="current.jpg,four.png,one.jpg,three.png,two.jpg",{events:events,current:wall.current});
                     root.setup({wallpaper_defaults:false}); root.advance(); break;
                 case 3:
                     if(external.running)return;
@@ -169,8 +170,8 @@ ShellRoot {
                 case 6:
                     if(wall.busy || root.age < 500)return;
                     root.check("current outside default stays separate; no parent-directory scan",
-                        wall.directory===pictures && wall.wallpapers.length===6 && wall.wallpapers[0].path===root.dir+"/old.png"
-                        && wall.wallpapers.slice(1).every(w=>w.path.startsWith(pictures+"/")),{files:wall.wallpapers.map(w=>w.path)});
+                        wall.directory===pictures && wall.wallpapers.length===6 && wall.wallpapers[5].path===root.dir+"/old.png"
+                        && wall.wallpapers.slice(0,5).every(w=>w.path.startsWith(pictures+"/")),{files:wall.wallpapers.map(w=>w.path)});
                     root.setup({current:"color:#123456"});root.advance();break;
                 case 7:
                     if(external.running)return;

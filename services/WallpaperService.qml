@@ -13,6 +13,7 @@ Scope {
     property int authorityEpoch: 0
     property string current: ""
     property string directory: ""
+    property string catalogDirectory: ""
     property bool scanDefaultDirectory: false
     property var wallpapers: []
     property bool refreshPending: false
@@ -62,6 +63,7 @@ Scope {
         wallpapers = [];
         current = "";
         directory = "";
+        catalogDirectory = "";
         scanDefaultDirectory = false;
         if (pendingApply || pendingReadback) failed("output");
         pendingApply = "";
@@ -137,7 +139,8 @@ Scope {
         scanner.epoch = authorityEpoch;
         scanner.command = ["/usr/bin/timeout", "4s", "/usr/bin/python3",
             decodeURIComponent(String(Qt.resolvedUrl("wallpaper_scan.py")).replace(/^file:\/\//, "")),
-            directory, current, scanDefaultDirectory ? "default" : "configured"];
+            directory, current, scanDefaultDirectory ? "default" : "configured", catalogDirectory]
+            .concat(wallpapers.slice(0, 40).map(entry => entry.path));
         scanner.running = true;
     }
 
@@ -147,6 +150,7 @@ Scope {
         const actual = text.slice(0, delimiter);
         if (actual && (!actual.startsWith("/") || /[\x00-\x1f\x7f]/.test(actual))) return false;
         directory = actual;
+        catalogDirectory = actual;
         acceptPaths(text.slice(delimiter + 1));
         return true;
     }
@@ -199,6 +203,7 @@ Scope {
         wallpapers = [];
         current = "";
         directory = "";
+        catalogDirectory = "";
         scanDefaultDirectory = false;
         pendingApply = "";
         pendingReadback = "";

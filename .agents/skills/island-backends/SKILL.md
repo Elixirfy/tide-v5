@@ -67,7 +67,12 @@ scan only the effective nonrecursive directory (40 paths, 4096 entries,
 4-second helper timeout; reject broad implicit folders and directory/file
 symlinks, no downloads). Invalid explicit directory does not select a
 different fallback. The individually verified current wallpaper can remain
-outside the directory, without scanning its parent. Validate selected
+outside the directory, without scanning its parent. Sort directory entries by
+path, never prepend the active wallpaper. Retain up to 40 verified displayed
+same-directory paths across refresh/Apply, including a same-directory current
+previously outside the cap; fill free slots deterministically. Outside-current
+entry is a separate tail, and authority/output changes discard old catalog.
+Validate selected
 model path, readable regular file and output again immediately before applying.
 Reject paths with repeated spaces that native IPC normalizes, rather than
 select another file; require acknowledgement and actual readback. Keep local
