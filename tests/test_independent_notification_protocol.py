@@ -83,6 +83,38 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(self.r.counts["notifyAccepted"],2)
         self.r.owns=False
 
+    def test_bounded_ignored_portal_image_data(self):
+        # Actual GVariant structure as GTK portal emits; create serialized
+        # bytes directly to avoid expanding an image into Python integers.
+        def image(size):
+            data=GLib.Variant.new_from_bytes(GLib.VariantType.new("ay"),GLib.Bytes.new(bytes(size)),True)
+            return GLib.Variant.new_tuple(GLib.Variant("i",512),GLib.Variant("i",512),
+                GLib.Variant("i",2048),GLib.Variant("b",True),
+                GLib.Variant("i",8),GLib.Variant("i",4),data)
+        def request(hints, title="Synthetic portal title"):
+            return GLib.Variant("(susssasa{sv}i)",("",0,"",title,"Synthetic body",[],hints,-1))
+        valid=request({"desktop-entry":GLib.Variant("s","firefox"),"image-data":image(server.MAX_INPUT)})
+        self.assertGreater(valid.get_size(),server.MAX_INPUT)
+        self.assertTrue(server.bounded_input(valid))
+        self.command(op="preview",enabled=True,previewEpoch=1)
+        self.r.notify(":1.40",valid)
+        self.assertEqual(self.r.counts["previewEmitted"],1)
+        self.assertNotIn("image-data",self.packets[-1])
+        self.assertFalse(server.bounded_input(request({"unknown-large":image(server.MAX_INPUT)})))
+        self.assertFalse(server.bounded_input(request({"image-data":image(server.MAX_INPUT_WITH_IMAGE)})))
+        self.assertFalse(server.bounded_input(request({"image-data":image(server.MAX_INPUT)}, "A"*server.MAX_INPUT)))
+        extra={str(i):GLib.Variant("b",True) for i in range(65)}
+        extra["image-data"]=image(server.MAX_INPUT)
+        self.assertFalse(server.bounded_input(request(extra)))
+        self.assertFalse(server.bounded_input(request({"image-data":image(server.MAX_INPUT),
+            "unknown-large":image(server.MAX_INPUT)})))
+        duplicate=GLib.Variant.new_array(GLib.VariantType.new("{sv}"),[
+            GLib.Variant.new_dict_entry(GLib.Variant("s","image-data"),GLib.Variant.new_variant(image(server.MAX_INPUT))),
+            GLib.Variant.new_dict_entry(GLib.Variant("s","image-data"),GLib.Variant.new_variant(image(server.MAX_INPUT)))])
+        parts=[valid.get_child_value(i) for i in range(8)]
+        parts[6]=duplicate
+        self.assertFalse(server.bounded_input(GLib.Variant.new_tuple(*parts)))
+
     def test_default_off_epoch_and_no_replay(self):
         first = self.notify()
         self.assertEqual(self.packets, [])

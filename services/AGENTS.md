@@ -35,3 +35,4 @@ WallpaperService uses the native effective directory or XDG Pictures default
 only when all native directory settings are empty. The async scanner is
 bounded, nonrecursive, no shell eval or symlink/parent-directory inference;
 revalidate native authority and selected path before apply.
+For GTK portal notifications, one canonical image-data variant of exact (iiibiiay) shape may be ignored under an 8 MiB total wire payload cap. Preserve the existing 1 MiB non-image serialized bound and cap oversized hint dictionary/keys; duplicate canonical key, wrong variant type, other oversized data and total overflow refuse. Inspect byte-array serialized size only, never unpack raw image bytes, and never display supplied image; normal sanitization/lock/DND/sender policy unchanged.

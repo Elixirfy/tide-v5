@@ -19,6 +19,7 @@ DBUS = "org.freedesktop.DBus"
 DBUS_OBJECT = "/org/freedesktop/DBus"
 MAX_COMMAND = 4096
 MAX_INPUT = 1_048_576
+MAX_INPUT_WITH_IMAGE = 8 * MAX_INPUT
 MAX_OUTPUT = 262144
 
 
@@ -62,6 +63,35 @@ def unlocked_native():
         return isinstance(status, dict) and status.get("locked") is False
     except (ValueError, TypeError):
         return False
+
+
+def bounded_input(params):
+    """Permit one ignored portal image-data array; keep the non-image bound."""
+    size = params.get_size()
+    if size <= MAX_INPUT:
+        return True
+    if size > MAX_INPUT_WITH_IMAGE:
+        return False
+    hints = params.get_child_value(6)
+    # Inspect only small dictionary keys and the typed image tuple metadata.
+    # Never unpack, copy, resolve or decode the ignored image byte array.
+    if hints.n_children() > 64:
+        return False
+    ignored = None
+    for i in range(hints.n_children()):
+        entry = hints.get_child_value(i)
+        key = entry.get_child_value(0)
+        if key.get_size() > 128:
+            return False
+        if key.get_string() != "image-data":
+            continue
+        if ignored is not None:
+            return False
+        value = entry.get_child_value(1).get_variant()
+        if value.get_type_string() != "(iiibiiay)":
+            return False
+        ignored = value.get_child_value(6).get_size()
+    return ignored is not None and size - ignored <= MAX_INPUT
 
 
 def hint(hints, key, kind, default):
@@ -291,7 +321,7 @@ class Receiver:
 
     def notify(self, sender, params):
         # Do not unpack image or arbitrary hint variants.
-        if params.get_size() > MAX_INPUT:
+        if not bounded_input(params):
             raise NotifyFailure("rejectedSize")
         get = params.get_child_value
         actions_variant = get(5)

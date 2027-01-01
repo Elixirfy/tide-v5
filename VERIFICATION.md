@@ -844,3 +844,4 @@ last-action semantics and existing fog/picker UI.
   Temporary directories cleaned. No live wallpaper/theme write or
   real image reads; actual application after deployment remains a
   user-session test.
+- Separate proposed portal icon compatibility: one canonical typed raw image-data array may be excluded from the 1 MiB non-image input bound only under hard 8 MiB total bound. No image unpack/decode, no file access or notification policy weakening. Synthetic actual GLib variant test covers ordinary 512x512 RGBA image, unknown/malformed/duplicate hints, oversized non-image/total and excessive hint cardinality. Protocol13/13 pass. Actual browser rejection reason not yet verified; do not claim this is the real cause until fixed counters confirm.
