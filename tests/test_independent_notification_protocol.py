@@ -15,7 +15,8 @@ class ProtocolTests(unittest.TestCase):
     def setUp(self):
         self.r = server.Receiver(42)
         self.packets = []
-        self.r.send = lambda type_, **payload: self.packets.append(dict(type=type_, **payload))
+        self.r.send = lambda type_, **payload: self.packets.append(dict(type=type_, dndEpoch=self.r.dnd_epoch, **payload))
+        self.addCleanup(self.r.discard_history_change)
         self.r.available = self.r.unlocked = True
         self.r.last_lock = time.monotonic()
         self.locked = False
@@ -24,7 +25,7 @@ class ProtocolTests(unittest.TestCase):
         self.addCleanup(setattr, server, "unlocked_native", self.original_lock)
 
     def command(self, **msg):
-        self.r.handle_command(json.dumps(dict(generation=42, **msg)).encode())
+        self.r.handle_command(json.dumps(dict(generation=42, dndEpoch=self.r.dnd_epoch) | msg).encode())
 
     def notify(self, sender=":1.22", replaces=0, title="Synthetic", hints=None):
         if hints is None:
@@ -49,7 +50,7 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(preview["body"], "body")
         self.assertNotIn("/secret", json.dumps(preview))
         self.command(op="preview", enabled=False, previewEpoch=2)
-        self.assertEqual(self.packets[-1], dict(type="close", id=second))
+        self.assertEqual(self.packets[-1], dict(type="close", dndEpoch=0, id=second))
         self.command(op="preview", enabled=True, previewEpoch=3)
         self.command(op="preview", enabled=False, previewEpoch=2)  # stale toggle
         third = self.notify(title="Third")
@@ -60,12 +61,12 @@ class ProtocolTests(unittest.TestCase):
     def test_independent_dnd_lock_and_history_epoch(self):
         self.command(op="preview", enabled=True, previewEpoch=1)
         first = self.notify()
-        self.command(op="dnd", enabled=True)
+        self.command(op="dnd", enabled=True, dndEpoch=1)
         self.assertFalse(self.packets[-1]["safeToShow"])
         self.notify(title="During DND")
         self.command(op="history", historyEpoch=1)
         self.assertEqual(self.packets[-1]["entries"], [])
-        self.command(op="dnd", enabled=False)
+        self.command(op="dnd", enabled=False, dndEpoch=2)
         self.command(op="history", historyEpoch=2)
         self.assertEqual(self.packets[-1]["historyEpoch"], 2)
         self.assertEqual(len(self.packets[-1]["entries"]), 2)
@@ -105,6 +106,81 @@ class ProtocolTests(unittest.TestCase):
         self.assertFalse(server.disabled_native())
         config = None
         self.assertFalse(server.disabled_native())
+
+    def flush_history_pulse(self):
+        deadline = time.monotonic() + 1
+        while self.r.history_change_source and time.monotonic() < deadline:
+            GLib.MainContext.default().iteration(False)
+            time.sleep(.005)
+        self.assertFalse(self.r.history_change_source)
+
+    def test_history_pulse_preview_off_close_expiry_and_coalescing(self):
+        first = self.notify()
+        second = self.notify(title="Second")
+        self.flush_history_pulse()
+        self.assertEqual(self.packets, [dict(type="historyChanged", dndEpoch=0)])
+        self.command(op="history", historyEpoch=1)
+        self.assertEqual(len(self.packets[-1]["entries"]), 2)
+        n = len(self.packets)
+        self.notify(title="Second")  # implicit duplicate
+        self.flush_history_pulse()
+        self.assertEqual(len(self.packets), n)
+        self.r.store.close(first, 3, ":1.22")
+        self.r.store.active[second].expiry = time.monotonic() - 1
+        self.r.store.expire()
+        self.flush_history_pulse()
+        self.assertEqual(self.packets[-1], dict(type="historyChanged", dndEpoch=0))
+        self.command(op="history", historyEpoch=2)
+        self.assertTrue(all(not entry["active"] for entry in self.packets[-1]["entries"]))
+        self.command(op="clear")
+        self.flush_history_pulse()
+        self.assertEqual(self.packets[-1], dict(type="historyChanged", dndEpoch=0))
+
+    def test_dnd_epoch_fences_commands_pulses_no_replay(self):
+        self.notify()
+        self.command(op="dnd", enabled=True, dndEpoch=1)
+        self.assertTrue(self.r.dnd)
+        self.assertEqual(self.packets[-1]["dndEpoch"], 1)
+        self.notify(title="Hidden")
+        self.flush_history_pulse()
+        self.assertFalse(any(p["type"] == "historyChanged" for p in self.packets))
+        self.command(op="dnd", enabled=False, dndEpoch=1)  # stale
+        self.assertTrue(self.r.dnd)
+        self.command(op="dnd", enabled=False, dndEpoch=2)
+        self.assertFalse(self.r.dnd)
+        self.assertEqual(self.packets[-1]["dndEpoch"], 2)
+        n = len(self.packets)
+        self.command(op="history", historyEpoch=1, dndEpoch=1)
+        self.command(op="dnd", enabled=True, dndEpoch=True)
+        self.assertEqual(len(self.packets), n)
+        self.flush_history_pulse()
+        self.assertEqual(len(self.packets), n)
+        self.command(op="history", historyEpoch=1)
+        self.assertEqual(len(self.packets[-1]["entries"]), 2)
+        self.locked = True
+        self.r.refresh_lock()
+        self.notify(title="Locked")
+        self.flush_history_pulse()
+        self.assertNotEqual(self.packets[-1]["type"], "historyChanged")
+
+    def test_sensitive_replacement_removes_visible_history(self):
+        ident = self.notify()
+        self.flush_history_pulse()
+        self.command(op="history", historyEpoch=1)
+        self.assertEqual(len(self.packets[-1]["entries"]), 1)
+        self.notify(replaces=ident, title="Verification code 123456")
+        self.flush_history_pulse()
+        self.assertEqual(self.packets[-1], dict(type="historyChanged", dndEpoch=0))
+        self.command(op="history", historyEpoch=2)
+        self.assertEqual(self.packets[-1]["entries"], [])
+
+    def test_wire_pulse_has_only_protocol_fields(self):
+        receiver = server.Receiver(9)
+        receiver.output_watch = 1
+        receiver.dnd_epoch = 3
+        receiver.send("historyChanged")
+        self.assertEqual(json.loads(receiver.output), dict(
+            type="historyChanged", generation=9, sequence=1, dndEpoch=3))
 
     def test_stale_generation(self):
         self.r.handle_command(b'{"generation":41,"op":"preview","enabled":true,"previewEpoch":1}')

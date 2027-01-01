@@ -8,6 +8,7 @@ Scope {
     property bool available: false
     property bool safeToShow: false
     property bool dnd: false
+    property int dndEpoch: 0
     property var history: []
     property bool historyOpen: false
     readonly property var receiverPid: worker.running ? worker.processId : null
@@ -35,6 +36,7 @@ Scope {
         if (previewId > 0) { previewId = 0; previewClosed(); }
     }
     function invalidate(knownAvailable: bool): void {
+        historyRefresh.stop();
         available = knownAvailable;
         safeToShow = false;
         history = [];
@@ -44,25 +46,28 @@ Scope {
     function send(command): void {
         if (!worker.running) return;
         command.generation = generation;
+        command.dndEpoch = dndEpoch;
         worker.write(JSON.stringify(command) + "\n");
     }
     function setDnd(enabled: bool): void {
-        if (!available) return;
+        if (!available || enabled === dnd) return;
+        if (dndEpoch >= 2147483647) { invalidate(false); return; }
+        dndEpoch++;
         dnd = enabled;
-        if (enabled) invalidate(true);
-        send({op: "dnd", enabled: enabled});
+        invalidate(true);
+        send({op: "dnd", enabled: enabled, dndEpoch: dndEpoch});
     }
     function refreshHistory(): void {
-        if (historyOpen && available && safeToShow) {
+        if (historyOpen && available && safeToShow && !historyRefresh.running) {
             historyEpoch = historyEpoch >= 2147483647 ? 1 : historyEpoch + 1;
-            send({op: "history", historyEpoch: historyEpoch});
+            historyRefresh.start();
         }
     }
     function setHistoryOpen(open: bool): void {
         if (historyOpen === open) { if (open) refreshHistory(); return; }
         historyOpen = open;
         if (open) refreshHistory();
-        else history = [];
+        else { historyRefresh.stop(); history = []; }
     }
     function dismiss(id, revision): void {
         if (safeToShow && validId(id) && validId(revision)) { send({op: "dismiss", id: id, revision: revision}); refreshHistory(); }
@@ -99,13 +104,18 @@ Scope {
         if (!packet || packet.generation !== generation || !Number.isSafeInteger(packet.sequence)
             || packet.sequence <= lastSequence) return;
         lastSequence = packet.sequence;
+        if (!Number.isInteger(packet.dndEpoch) || packet.dndEpoch < 0 || packet.dndEpoch > 2147483647) {
+            invalidate(false); return;
+        }
+        if (packet.dndEpoch < dndEpoch) return;
+        if (packet.dndEpoch > dndEpoch) { invalidate(false); return; }
         if (packet.type === "status") {
             if (typeof packet.available !== "boolean" || typeof packet.safeToShow !== "boolean" || typeof packet.dnd !== "boolean") {
                 invalidate(false); return;
             }
+            if (packet.dnd !== dnd) { invalidate(false); return; }
             watchdog.restart();
             const wasSafe = safeToShow;
-            dnd = packet.dnd;
             if (!packet.available || !packet.safeToShow || dnd) { invalidate(packet.available); return; }
             available = true;
             safeToShow = true;
@@ -120,10 +130,10 @@ Scope {
                 previewId = entry.id;
                 arrived(entry.app, entry.title, entry.body, entry.desktopEntry, entry.verifiedIcon);
             }
-            refreshHistory();
         } else if (packet.type === "close") {
             if (!validId(packet.id)) { invalidate(false); return; }
             if (packet.id === previewId) clearPreview();
+        } else if (packet.type === "historyChanged") {
             refreshHistory();
         } else if (packet.type === "history") {
             if (!historyOpen || packet.historyEpoch !== historyEpoch) return;
@@ -142,6 +152,14 @@ Scope {
         previewEpoch = previewEpoch >= 2147483647 ? 1 : previewEpoch + 1;
         if (!previewEnabled) clearPreview();
         send({op: "preview", enabled: previewEnabled, previewEpoch: previewEpoch});
+    }
+    Timer {
+        id: historyRefresh
+        interval: 100
+        onTriggered: {
+            if (service.historyOpen && service.available && service.safeToShow)
+                service.send({op: "history", historyEpoch: service.historyEpoch});
+        }
     }
     Timer { id: watchdog; interval: 3500; onTriggered: service.invalidate(false) }
     Process {

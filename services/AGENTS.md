@@ -21,3 +21,8 @@ Bound active 64/history 30, only in RAM, no raw image loading, no notification
 content logs; use directed sender-scoped D-Bus action/close signals and
 revision fences. Lock unavailable is unsafe; independent DND does not modify
 Noctalia DND. See backend skill for protocol/guard boundaries.
+
+HistoryChanged is a content-free coalesced mutation pulse, not pushed
+history. Fetch snapshots only while view open and safe; cancel on hide.
+All independent packets/commands are fenced by DND epoch; local enable
+and disable both suppress until exactly matching status acknowledgment.

@@ -87,7 +87,7 @@ esac
             self.worker.communicate()
 
     def command(self, **msg):
-        self.worker.stdin.write((json.dumps(dict(generation=42, **msg)) + "\n").encode())
+        self.worker.stdin.write((json.dumps(dict(generation=42, dndEpoch=0) | msg) + "\n").encode())
         self.worker.stdin.flush()
 
     def packet(self, predicate, timeout=6):
@@ -189,9 +189,23 @@ esac
         history = self.packet(lambda p: p.get("type") == "history")
         self.assertEqual(history["historyEpoch"], 1)
         self.assertEqual(len(history["entries"]), 2)
+        self.command(op="dnd", enabled=True, dndEpoch=1)
+        ack = self.packet(lambda p: p.get("type") == "status" and p.get("dndEpoch") == 1)
+        self.assertTrue(ack["dnd"])
+        self.assertFalse(ack["safeToShow"])
+        self.command(op="history", historyEpoch=2, dndEpoch=1)
+        self.assertEqual(self.packet(lambda p: p.get("type") == "history")["entries"], [])
+        self.command(op="dnd", enabled=False, dndEpoch=2)
+        ack = self.packet(lambda p: p.get("type") == "status" and p.get("dndEpoch") == 2)
+        self.assertTrue(ack["safeToShow"])
+        self.command(op="history", historyEpoch=3, dndEpoch=1)  # stale command
+        self.command(op="history", historyEpoch=4, dndEpoch=2)
+        fresh = self.packet(lambda p: p.get("type") == "history")
+        self.assertEqual(fresh["historyEpoch"], 4)
+        self.assertEqual(fresh["dndEpoch"], 2)
         self.lock.write_text("true")
         self.packet(lambda p: p.get("type") == "status" and not p.get("safeToShow"))
-        self.command(op="history", historyEpoch=2)
+        self.command(op="history", historyEpoch=5, dndEpoch=2)
         self.assertEqual(self.packet(lambda p: p.get("type") == "history")["entries"], [])
         self.worker.stdin.close()
         self.worker.wait(timeout=5)

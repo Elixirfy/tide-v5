@@ -75,9 +75,12 @@ class Receiver:
         self.available = False
         self.unlocked = False
         self.dnd = False
+        self.dnd_epoch = 0
         self.preview_enabled = False
         self.preview_epoch = 0
         self.history_epoch = 0
+        self.history_revision_seen = 0
+        self.history_change_source = 0
         self.active_preview = 0
         self.input = bytearray()
         self.discard_input = False
@@ -97,7 +100,7 @@ class Receiver:
         if self.stopping:
             return
         self.sequence += 1
-        packet = (json.dumps(dict(generation=self.generation, sequence=self.sequence, type=type_, **payload),
+        packet = (json.dumps(dict(generation=self.generation, sequence=self.sequence, dndEpoch=self.dnd_epoch, type=type_, **payload),
                              ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
         if len(self.output) + len(packet) > MAX_OUTPUT:
             self.stop()
@@ -127,6 +130,28 @@ class Receiver:
     def status(self):
         self.send("status", available=self.available, safeToShow=self.safe, dnd=self.dnd)
 
+    def discard_history_change(self):
+        if self.history_change_source:
+            GLib.source_remove(self.history_change_source)
+            self.history_change_source = 0
+        self.history_revision_seen = self.store.history_revision
+
+    def queue_history_change(self):
+        if self.store.history_revision == self.history_revision_seen:
+            return
+        if not self.safe or self.stopping:
+            self.discard_history_change()
+        elif not self.history_change_source:
+            self.history_change_source = GLib.timeout_add(50, self.flush_history_change)
+
+    def flush_history_change(self):
+        self.history_change_source = 0
+        changed = self.store.history_revision != self.history_revision_seen
+        self.history_revision_seen = self.store.history_revision
+        if changed and self.safe and not self.stopping:
+            self.send("historyChanged")
+        return False
+
     def clear_preview(self):
         if self.active_preview:
             self.send("close", id=self.active_preview)
@@ -143,8 +168,10 @@ class Receiver:
                                                 GLib.Variant("(us)", (record.ident, value)))
             except GLib.Error:
                 pass
-        if kind == "closed" and record.ident == self.active_preview:
-            self.clear_preview()
+        if kind == "closed":
+            if record.ident == self.active_preview:
+                self.clear_preview()
+            self.queue_history_change()
 
     def bus(self, method, signature, args, result):
         reply = self.connection.call_sync(DBUS, DBUS_OBJECT, DBUS, method,
@@ -188,6 +215,7 @@ class Receiver:
 
     def stop(self, *_):
         self.stopping = True
+        self.discard_history_change()
         self.loop.quit()
         return False
 
@@ -243,6 +271,7 @@ class Receiver:
         self.last_lock = time.monotonic()
         if not self.safe:
             self.clear_preview()
+            self.discard_history_change()
         if self.safe != was_safe:
             self.status()
 
@@ -280,6 +309,7 @@ class Receiver:
                 payload.pop("actions")
                 payload.pop("active")
                 self.send("preview", previewEpoch=self.preview_epoch, **payload)
+        self.queue_history_change()
         return ident
 
     def method(self, _conn, sender, _path, _iface, method, params, invocation):
@@ -313,6 +343,8 @@ class Receiver:
         if not isinstance(cmd, dict) or type(cmd.get("generation")) is not int or cmd["generation"] != self.generation:
             return
         op = cmd.get("op")
+        if op != "dnd" and (type(cmd.get("dndEpoch")) is not int or cmd["dndEpoch"] != self.dnd_epoch):
+            return
         enabled = cmd.get("enabled")
         epoch = cmd.get("previewEpoch")
         if (op == "preview" and type(enabled) is bool and type(epoch) is int
@@ -323,9 +355,13 @@ class Receiver:
             if not enabled:
                 self.clear_preview()
         elif op == "dnd" and type(enabled) is bool:
+            dnd_epoch = cmd.get("dndEpoch")
+            if type(dnd_epoch) is not int or not self.dnd_epoch < dnd_epoch <= 2_147_483_647:
+                return
+            self.dnd_epoch = dnd_epoch
             self.dnd = enabled
-            if enabled:
-                self.clear_preview()
+            self.clear_preview()
+            self.discard_history_change()
             self.status()
         elif op == "history":
             epoch = cmd.get("historyEpoch")
@@ -337,6 +373,7 @@ class Receiver:
                 self.clear_preview()
             self.status()
             entries = self.store.history_entries() if self.safe else []
+            self.discard_history_change()
             # Bound encoded history below the QML line-parser limit; newest rows win.
             while entries and len(json.dumps(entries, ensure_ascii=False).encode("utf-8")) > 60_000:
                 entries.pop()
@@ -349,8 +386,8 @@ class Receiver:
                 return
             ident, revision = cmd.get("id"), cmd.get("revision")
             if op == "clear":
-                self.store.history.clear()
-                self.send("history", historyEpoch=self.history_epoch, entries=[])
+                self.store.clear_history()
+                self.queue_history_change()
             elif type(ident) is int and type(revision) is int:
                 if op == "dismiss":
                     self.store.user_dismiss(ident, revision)

@@ -583,13 +583,14 @@ and update/restart using real local Git and a synthetic desktop.
 
 ### Independent notification receiver candidate
 
-Core policy tests 10/10 and GLib Variant/private-protocol tests 6/6:
+Core policy tests 10/10 and GLib Variant/private-protocol tests 10/10:
 sender-isolated replacement and close, explicit action revision fence,
 resident/expiry/duplicate handling, bounded history, one-pass native-style
 markup, auth redaction, DND/lock and stale generation/epoch rejection,
-native policy fail-closed, preview off/no replay. No real user content.
+native policy fail-closed, preview off/no replay, mutation pulse batching
+and exact DND epoch acknowledgment. No real user content.
 Cloud blocks AF_UNIX bind. On Fedora 45 the isolated private D-Bus integration
-suite ran **4/4** successfully (1.394s): native-enabled refusal, exact child PID,
+suite ran **4/4** successfully before the DND epoch update (1.394s): native-enabled refusal, exact child PID,
 sender ownership and targeted action/close, lock/history/EOF release, and race
 where a competitor acquires after the preflight check but before atomic
 RequestName. After the competitor releases, the test verifies the name remains
@@ -600,7 +601,8 @@ Wayland activation and handback remain unverified.
 
 - Independent guard CLI fixture: 8/8 passed (native config true, existing/malformed owner, environment spoof, valid manual transfer/rollback, owner race after hide, hard-kill receiver parent and supervisor, default native-disabled refusal, updater mode transition refusal). Synthetic D-Bus/Wayland; native mode not activated. No durable Noctalia daemon configuration writes.
 
-- Independent QML client 19/19, root offscreen 16/16 (including system font
+- Independent QML client 32/32 with exactly two actual history requests
+  for initial open + burst (close cancels another), root offscreen 16/16 (including system font
   selection, responsive preview, DND, in-Island history/actions, stale epochs
   and no native history action). Default focused root 46/46, full integrated
   root pre-font change 120/120 on retry. Final independent A/B tester ran

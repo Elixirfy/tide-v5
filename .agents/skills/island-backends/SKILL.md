@@ -196,14 +196,23 @@ history max30 sanitized entries; low urgency/transient entries appear
 only while active, auth messages excluded from history/UI. No history
 migration, persistence, real message content fixtures or content logs.
 
-Private child pipes only, JSON line object with generation and sequence.
+Private child pipes only, JSON line object with generation, sequence and
+DND epoch.
 Receiver emits status {available,safeToShow,dnd} as a heartbeat, preview
 {id,revision,previewEpoch,app,title,body,desktopEntry,verifiedIcon}, close
 {id}, history {historyEpoch,entries} only on explicit request. Each row
 includes revision, active and bounded action key/label pairs. Newest
 history rows win under 60KiB serialized cap. Commands carry generation
-and explicit op: preview(enabled,previewEpoch), history(historyEpoch),
-dismiss(id,revision), invoke(id,revision,key), dnd(enabled), clear.
+and matching DND epoch; explicit op: preview(enabled,previewEpoch),
+history(historyEpoch), dismiss(id,revision), invoke(id,revision,key),
+dnd(enabled,dndEpoch), clear. DND changes require a strictly increasing
+epoch; client invalidates both directions immediately and accepts only
+matching status ACK and matching desired boolean before reopening gate.
+Content-free historyChanged pulse follows actual visible-store/action
+state changes, coalesced in receiver (50ms) and client (100ms).
+Client requests fresh bounded snapshot only while history is open/safe;
+closing cancels pending request and drops contents, stale generation/
+DND/history epochs reject queued responses or pulses.
 Reject stale generation/epochs/revisions, malformed/oversized lines;
 bounded nonblocking output fails closed on stalled reader. No automatic
 restart after unexpected receiver exit. Preview toggle doesn't transfer

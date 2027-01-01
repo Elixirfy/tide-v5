@@ -115,6 +115,7 @@ class Store:
     active: OrderedDict = field(default_factory=OrderedDict)
     history: OrderedDict = field(default_factory=OrderedDict)
     next_id: int = 1
+    history_revision: int = 0
 
     def allocate(self):
         for _ in range(ACTIVE_LIMIT + HISTORY_LIMIT + 1):
@@ -129,6 +130,8 @@ class Store:
         if record is None or sender is not None and sender != record.sender:
             return False
         del self.active[ident]
+        if not record.sensitive:
+            self.history_revision += 1
         self.emit("closed", record, reason)
         return True
 
@@ -161,7 +164,6 @@ class Store:
         if previous:
             if candidate.fingerprint() == previous.fingerprint():
                 previous.expiry = expiry
-                previous.timestamp = now
                 return previous.ident, False
             candidate.revision = previous.revision + 1
         else:
@@ -185,6 +187,8 @@ class Store:
                 self.history.popitem(last=False)
         else:
             self.history.pop(candidate.ident, None)
+        if not candidate.sensitive or (previous is not None and not previous.sensitive):
+            self.history_revision += 1
         return candidate.ident, True
 
     def user_dismiss(self, ident, revision):
@@ -202,6 +206,11 @@ class Store:
         if not record.resident:
             self.close(ident, 2)
         return True
+
+    def clear_history(self):
+        if self.history:
+            self.history.clear()
+            self.history_revision += 1
 
     def history_entries(self):
         rows = dict(self.history)
