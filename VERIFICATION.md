@@ -574,3 +574,9 @@ Noctalia, manual-instance refusal, incomplete rollback refusal, hidden
 index flag refusal, and fresh controller preflight. These are not a live
 Fedora session or a network update trial. Normal updates leave Noctalia
 visible; starting the updated Island is an explicit separate operation.
+
+External launcher: `python3 tests/test_launch.py` covers ten synthetic
+controller cases (same/new startup file, failed update, missing replacement,
+symlink refusal, legacy marker before/after update, relative path, wrapper inside checkout,
+default path). The update suite also covers external launcher start/no-op
+and update/restart using real local Git and a synthetic desktop.

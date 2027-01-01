@@ -104,3 +104,6 @@ No real notifications, no native configuration.
 Run `python3 tests/test_update.py` for guarded update CLI tests: real local
 Git repositories with a synthetic fetch transport and desktop backend.
 No access to the production remote or desktop is needed.
+Run `python3 tests/test_launch.py` for the install-once external launcher
+contract; the update suite also exercises launcher + actual local Git +
+guarded controller together.

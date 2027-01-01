@@ -86,6 +86,11 @@ Use `scripts/tide-island` for bar replacement, direct `qs -p` for
 preview only. IPC `status` includes protocol 1, `ready`, output count,
 screen/geometry/reserve and mandatory workspace status; keep that contract
 backwards compatible. See island-backends for transactional failover.
+The stable external `tide-launch` wrapper (installed outside the Git
+checkout) invokes `scripts/tide-island update` then starts the freshly
+resolved controller at the exact same path only after successful update.
+Preserve filename and CLI semantics so old wrappers need not be replaced.
+Keep this skill and module docs consistent with current architecture.
 
 Keep app index prewarm and coalesced updates; while app browsing, tokenize
 once per query, preserve collator ordering (including ties), and release

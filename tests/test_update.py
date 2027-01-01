@@ -110,6 +110,23 @@ os.execv({GIT!r}, [{GIT!r}, *args])
         self.cmd("update", 1)
         self.assertEqual(self.git(self.repo, "rev-parse", "HEAD"), self.old)
 
+    def test_external_launcher_update_and_start(self):
+        launcher = self.s.base / "tide-launch"
+        shutil.copy2(SCRIPT.parent / "tide-launch", launcher)
+        self.s.env["TIDE_ISLAND_DIR"] = str(self.repo)
+        def launch():
+            result = subprocess.run([str(launcher)], env=self.s.env, text=True,
+                                    capture_output=True, timeout=45)
+            self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
+        self.cmd("start")
+        launch()
+        self.assertEqual(self.s.state()["events"].count("child-start"), 1)
+        target = self.advance()
+        launch()
+        self.assertEqual(self.git(self.repo, "rev-parse", "HEAD"), target)
+        self.assertEqual(self.s.state()["events"].count("child-start"), 2)
+        self.assertFalse(self.s.state()["bar"])
+
     def test_rollback_failure_never_updated(self):
         self.advance()
         self.cmd("start")

@@ -11,3 +11,11 @@ partial Git checkouts, fetch only official HTTPS main, fast-forward only
 after native bar confirmation and no Island instance, and run fresh
 controller check. Do not auto-reactivate; no update leaves active Island
 untouched. Tests use a substituted local fixture remote, never a real push.
+
+`scripts/tide-launch` is an install-once external wrapper, not part of
+the running checkout. Preserve the fixed executable path
+`scripts/tide-island` and its `update` (zero only on safe success/no-op)
+and `start` (idempotent guarded activation) CLI contracts for older
+wrappers. Wrapper performs a fresh exec after update; never launch on
+update failure. Explicit wrapper invocation authorizes start; controller
+update alone must remain update-only.

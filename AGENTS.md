@@ -37,8 +37,11 @@ every document:
   native restoration is confirmed, never auto-restart core services.
   Cancel interrupted startup, revalidate after native hide, reject stale or
   corrupt journals without signaling unrelated PIDs. Stop/rollback before
-  updating the active checkout; recheck compatibility
-  and start only on explicit user action.
+  updating the active checkout; recheck compatibility and start only
+  on explicit user action. Preserve the stable executable
+  `scripts/tide-island update|start` interface for the install-once
+  `tide-launch` wrapper outside the repository. Explicit wrapper invocation
+  requests update and start; failed update prevents startup.
 - Optimize redundant queries, sorting and model writes without sacrificing
   image quality, interaction, prewarm, locale, live palette or safety.
   Measure timing/callbacks and memory separately; no unmeasured RAM/FPS claims.
@@ -58,7 +61,10 @@ every document:
 - Keep code comments sparse: explain non-obvious invariants, safety and
   race conditions next to the relevant code; move repeated architecture
   and troubleshooting prose into the project skills. Preserve pragmas,
-  licenses and source attribution.
+  licenses and source attribution. Keep README.md, VERIFICATION.md,
+  affected module AGENTS.md and relevant project skill(s) synchronized
+  with behavior and test evidence in the same change; remove obsolete
+  instructions rather than accumulating conflicting historical guidance.
 - Verify the real relevant behavior in the isolated test environment.
   Distinguish QML offscreen/fixture results from a real KineticWE session.
   No Fedora write/activation unless explicitly requested. Never run real

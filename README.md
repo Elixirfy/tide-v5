@@ -70,6 +70,28 @@ sạch, không reset/force/stash. Không có bản mới thì không dừng Isla
 Có bản mới thì phục hồi Noctalia và xác nhận Island đã dừng trước khi
 merge; chạy `check` bằng controller mới. Giữ Noctalia sau cập nhật,
 kể cả khi check lỗi; chạy `./scripts/tide-island start` khi sẵn sàng.
+
+Để **một lệnh vừa cập nhật vừa khởi động**, cài launcher cố định bên
+ngoài checkout **một lần** (giả sử clone ở `~/Projects/tide-v5`):
+
+```bash
+mkdir -p ~/.local/bin
+install -m 755 ~/Projects/tide-v5/scripts/tide-launch ~/.local/bin/tide-launch
+~/.local/bin/tide-launch
+```
+
+Nếu clone ở vị trí khác, truyền đường dẫn tuyệt đối, ví dụ
+`TIDE_ISLAND_DIR="$HOME/tide-v5" ~/.local/bin/tide-launch`.
+Launcher gọi `scripts/tide-island update`; chỉ sau khi thành công mới
+chạy lại đúng đường dẫn `scripts/tide-island start` (file mới nếu vừa
+update). Nếu không có bản mới và Island đã active thì start là no-op.
+Nếu update thất bại thì không thử start; Noctalia/Island hiện có được
+giữ theo cơ chế rollback. Launcher nằm ngoài Git, không bị thay thế
+giữa chừng. Không cần cài lại launcher mỗi lần có bản mới: tên file
+`scripts/tide-island` và giao diện `update`/`start` là hợp đồng ổn định.
+
+Dừng helper Island cũ trước khi dùng launcher mới; nếu vẫn có marker
+legacy trong runtime, launcher từ chối để tránh hai cơ chế tranh bar.
 Không chạy Git thủ công hoặc start từ phiên khác trong lúc update.
 Cần Git, Python và phiên Wayland hiện tại; không cập nhật bản preview
 đang chạy. Bản cũ chưa có lệnh update: thực hiện `--rollback`, xác nhận

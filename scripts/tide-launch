@@ -1,0 +1,46 @@
+#!/bin/sh
+# Install once outside the checkout so updates cannot replace the running launcher.
+set -eu
+
+fail() {
+    printf 'Tide launcher: %s\n' "$*" >&2
+    exit 1
+}
+
+[ "$#" -eq 0 ] || fail "No arguments required"
+project=${TIDE_ISLAND_DIR-${HOME:?}/Projects/tide-v5}
+case "$project" in /*) ;; *) fail "TIDE_ISLAND_DIR must be an absolute path" ;; esac
+project=$(realpath -e -- "$project") || fail "Tide checkout not found"
+[ -d "$project" ] || fail "Tide checkout is not a directory"
+self=$(realpath -e -- "$0") || fail "Cannot resolve launcher path"
+case "$self" in "$project"|"$project"/*)
+    fail "Install tide-launch outside the Git checkout, e.g. ~/.local/bin/tide-launch" ;;
+esac
+
+controller="$project/scripts/tide-island"
+verify_controller() {
+    [ ! -L "$project/scripts" ] && [ ! -L "$controller" ] &&
+        [ -f "$controller" ] && [ -x "$controller" ] ||
+        fail "Missing or unsafe startup script: $controller"
+}
+
+verify_legacy() {
+    if [ -n "${XDG_RUNTIME_DIR-}" ]; then
+        legacy="$XDG_RUNTIME_DIR/dynamic-island/instance"
+        if [ -e "$legacy" ] || [ -L "$legacy" ]; then
+            fail "Legacy Island launcher marker exists; stop the old launcher before continuing"
+        fi
+    fi
+}
+
+verify_legacy
+verify_controller
+if "$controller" update; then
+    verify_legacy
+    verify_controller
+    exec "$controller" start
+else
+    code=$?
+    printf '%s\n' "Tide launcher: update failed; startup not attempted. If using an older version without update, see the one-time bootstrap in README.md." >&2
+    exit "$code"
+fi

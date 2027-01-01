@@ -107,7 +107,7 @@ attribution, safety notes and string literals. No naive regex over code.
 ## Clean source release
 
 Build archive from explicit source allowlist: shell.qml, state_test.qml,
-config/components/state/services, scripts/tide-island, AGENTS.md, README.md,
+config/components/state/services, scripts/tide-island, scripts/tide-launch, AGENTS.md, README.md,
 VERIFICATION.md, per-module AGENTS.md, test harnesses + small synthetic fixture inputs, and the
 user-requested project-local `.agents/skills/*/SKILL.md`. No global Codex
 skills, session notes, actual wallpaper, credentials, logs, cache/run/
@@ -137,9 +137,20 @@ named artifact. Superseded archive must not be presented as latest.
    validate script, readiness/rollback and crash recovery before hiding.
    Noctalia continues running. No autostart unless requested. Before
    updating an active checkout, rollback and confirm the native bar;
-   then update, preview, check, and explicitly start again.
+   then update, preview, check, and explicitly start again. For updates
+   after initial installation, controller `update` reuses these rollback
+   and compatibility gates. Explicit external `tide-launch` invocation
+   performs guarded update then start; no start on update failure.
 4. Rollback: `scripts/tide-island --rollback`; if IPC/state loss prevents
    recovery, `noctalia-kwe msg bar-show` and confirm `barVisible:true` before
    terminating an exact manually started config instance
    (Ctrl+C/qs kill -p P), or local installed toggle script --rollback if available. Never broad pkill
    or compositor restart; keep old Tide/Accordion and Wallhaven settings.
+
+For updater or startup-interface changes, run `python3 tests/test_update.py`
+(real local Git, synthetic desktop) and `python3 tests/test_launch.py`
+(external wrapper and synthetic controller replacement). Test no-op with
+active Island, successful fast-forward and fresh startup, failure and
+fallback. Keep launcher path and update/start exit semantics stable;
+document changes in README/VERIFICATION and relevant AGENTS/skills in
+the same commit. Report native validation separately from fixture tests.
