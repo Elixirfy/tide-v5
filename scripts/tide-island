@@ -1001,11 +1001,88 @@ def start(config, rt):
         signal.signal(signal.SIGTERM, previous_term)
 
 
+UPDATE_REMOTE = "https://github.com/Elixirfy/tide-v5.git"
+
+
+def update(config, rt):
+    required(config == SCRIPT.parent.parent, "Update must run from the installed Git checkout")
+    git = executable("git")
+    required(not any(name.startswith(("GIT_CONFIG_", "GIT_CONFIG")) or name in {
+        "GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_EXEC_PATH",
+        "GIT_NAMESPACE"
+    } for name in os.environ),
+             "Update refuses Git repository/index environment overrides")
+
+    def invoke(*args, seconds=15):
+        try:
+            result = subprocess.run([git, "-C", str(config), "-c", "core.hooksPath=/dev/null",
+                                     *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, text=True, timeout=seconds)
+        except subprocess.TimeoutExpired:
+            raise Failure("Git operation timed out; inspect checkout before retrying") from None
+        required(result.returncode == 0, "Git " + args[0] + " failed: " + result.stderr.strip()[:500])
+        return result.stdout.strip()
+
+    def clean():
+        required(not invoke("status", "--porcelain=v1", "--untracked-files=all"),
+                 "Checkout has local changes; commit or remove them yourself before updating")
+        entries = invoke("ls-files", "-v", "-z").split("\0")
+        required(all(not entry or (entry[0] != "S" and not entry[0].islower()) for entry in entries),
+                 "Update requires a full checkout without skip-worktree or assume-unchanged entries")
+        required(invoke("symbolic-ref", "--short", "HEAD") == "main", "Update requires branch main")
+        for state in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"):
+            location = Path(invoke("rev-parse", "--git-path", state))
+            required(not (config / location).exists(), "Git operation already in progress")
+
+    required(Path(invoke("rev-parse", "--show-toplevel")).resolve() == config,
+             "Update requires a dedicated Git checkout")
+    required(invoke("remote", "get-url", "--all", "origin") == UPDATE_REMOTE,
+             "Update requires origin " + UPDATE_REMOTE)
+    clean()
+    old = invoke("rev-parse", "HEAD")
+    ref = "refs/tide-update/" + secrets.token_hex(16)
+    invoke("fetch", "--atomic", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head",
+           UPDATE_REMOTE, "refs/heads/main:refs/remotes/origin/main", "refs/heads/main:" + ref, seconds=90)
+    target = invoke("rev-parse", "--verify", ref + "^{commit}")
+    invoke("update-ref", "-d", ref, target)
+    required(invoke("merge-base", old, target) == old,
+             "Local history differs from upstream; automatic update refused")
+    required(invoke("ls-tree", target, "scripts/tide-island").startswith("100755 blob "),
+             "Upstream controller is not an executable regular file")
+    required(not any(line.startswith("160000 ") for line in invoke("ls-tree", "-r", target).splitlines()),
+             "Updater does not support Git submodules")
+    if old == target:
+        print("Tide Island is already up to date")
+        return True
+
+    data = rt.load()
+    if data and (owned_guard(data) or data["restore"] or owned_child(data) or pending_alive(data)):
+        required(data.get("config") == str(config), "Another Island checkout is active; update refused")
+        required(request_stop(rt, data, force_show=True), "Rollback incomplete; update refused")
+    required(bar_is_visible(), "Native bar must be confirmed visible before update")
+    required(idle_instance(config), "Stop manual or unrecognized Island instance before update")
+    clean()
+    required(invoke("rev-parse", "HEAD") == old, "Checkout changed during update")
+    invoke("merge", "--ff-only", "--no-autostash", "--no-overwrite-ignore", target, seconds=60)
+    required(invoke("rev-parse", "HEAD") == target and SCRIPT.is_file() and not SCRIPT.is_symlink(),
+             "Updated commit/controller not confirmed")
+    clean()
+    print(f"Updated Tide Island: {old[:12]} -> {target[:12]}")
+    # Read the new controller, not the in-memory pre-update implementation.
+    result = subprocess.run([sys.executable, str(SCRIPT), "check"], timeout=60)
+    if result.returncode != 0:
+        print("Compatibility check failed; Noctalia retained. Resolve the error before start.", file=sys.stderr)
+        return False
+    print("Noctalia retained. Run ./scripts/tide-island start when ready.")
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=SCRIPT.parent.parent)
     parser.add_argument("--rollback", action="store_true", help="show native bar and stop owned Island")
-    parser.add_argument("action", nargs="?", choices=("toggle", "start", "stop", "rollback", "check", "status", "_supervise", "_launch"), default="toggle")
+    parser.add_argument("action", nargs="?", choices=("toggle", "start", "stop", "rollback", "check", "status", "update", "_supervise", "_launch"), default="toggle")
     parser.add_argument("generation", nargs="?", help=argparse.SUPPRESS)
     parser.add_argument("--gate-fd", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--qs-executable", help=argparse.SUPPRESS)
@@ -1030,6 +1107,8 @@ def main():
             print("Read-only compatibility preflight passed; actual surface still must pass start handshake")
             return 0
         with rt.lock("control.lock", seconds=CONTROL_TIMEOUT):
+            if action == "update":
+                return 0 if update(config, rt) else 1
             try:
                 data = rt.load()
             except (Failure, OSError):
@@ -1042,7 +1121,7 @@ def main():
             if action == "start":
                 return 0 if start(config, rt) else 1
             return 0 if request_stop(rt, data, force_show=action == "rollback") else 1
-    except (Failure, OSError) as error:
+    except (Failure, OSError, subprocess.TimeoutExpired) as error:
         print(f"Tide Island: {error}", file=sys.stderr)
         return 1
 

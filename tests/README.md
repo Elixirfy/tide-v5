@@ -100,3 +100,7 @@ worker emits delayed SIGTERM output to verify the generation fence and
 rapid re-enable. Native QtTest actual mouse, keyboard, DND independence,
 compact EN/VI, repeated keyboard activity and deliberate idle collapse.
 No real notifications, no native configuration.
+
+Run `python3 tests/test_update.py` for guarded update CLI tests: real local
+Git repositories with a synthetic fetch transport and desktop backend.
+No access to the production remote or desktop is needed.

@@ -563,3 +563,14 @@ geometry/mask, không fail. Direct PanelWindow vẫn exit255 vì cloud
 thiếu native compositor backend. Không suy rộng thành thử nghiệm
 Wayland/GPU thật; nghiệm thu Fedora với Quickshell/Qt tương thích
 trước kích hoạt.
+
+## Guarded Git update
+
+`python3 tests/test_update.py` exercises the real controller CLI and real
+local Git repositories with an isolated fetch transport and synthetic
+desktop. The cases are active/no-op, active fast-forward with native
+restoration, dirty/divergent refusal, failed new preflight retaining
+Noctalia, manual-instance refusal, incomplete rollback refusal, hidden
+index flag refusal, and fresh controller preflight. These are not a live
+Fedora session or a network update trial. Normal updates leave Noctalia
+visible; starting the updated Island is an explicit separate operation.

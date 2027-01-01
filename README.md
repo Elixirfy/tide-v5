@@ -58,10 +58,23 @@ Nếu chưa xác nhận Noctalia hiện, giữ Island nếu còn sống và th�
 backoff; không restart Noctalia/KWin, không sửa TOML, theme, Accordion hay
 Wallhaven. Không đăng ký service/autostart.
 
-Cập nhật an toàn (nếu dùng Git): chạy `./scripts/tide-island --rollback`
-trước, xác nhận Noctalia hiện qua `status`, rồi `git pull --ff-only` từ remote đã xác minh.
-Chạy lại preview và `check` trước khi `start`; với gói tải về, giải nén
-vào thư mục riêng thay vì ghi lên bản đang chạy. Đừng tự bật autostart.
+Cập nhật an toàn (nếu dùng Git), từ thư mục clone:
+
+```bash
+./scripts/tide-island update
+```
+
+Chỉ fetch nhánh main từ origin HTTPS chính thức
+(`https://github.com/Elixirfy/tide-v5.git`), chỉ fast-forward checkout main
+sạch, không reset/force/stash. Không có bản mới thì không dừng Island.
+Có bản mới thì phục hồi Noctalia và xác nhận Island đã dừng trước khi
+merge; chạy `check` bằng controller mới. Giữ Noctalia sau cập nhật,
+kể cả khi check lỗi; chạy `./scripts/tide-island start` khi sẵn sàng.
+Không chạy Git thủ công hoặc start từ phiên khác trong lúc update.
+Cần Git, Python và phiên Wayland hiện tại; không cập nhật bản preview
+đang chạy. Bản cũ chưa có lệnh update: thực hiện `--rollback`, xác nhận
+Noctalia hiện và dùng `git pull --ff-only` một lần. Với gói tải về,
+giải nén vào thư mục riêng. Đừng tự bật autostart.
 
 Khi cả hai watchdog chết, session đóng hoặc Noctalia không còn phản hồi,
 không thể đảm bảo fallback. Khẩn cấp khi native IPC trở lại:
